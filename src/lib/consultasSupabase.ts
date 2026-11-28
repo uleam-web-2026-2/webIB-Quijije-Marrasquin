@@ -1,5 +1,26 @@
 import type { Cliente, DisenoCorte, EstadoDiseno, EstiloBase } from '../tipos';
-import { supabase } from './supabase';
+import { supabase, supabasePublishableKey, supabaseUrl } from './supabase';
+
+const cacheEstilosNombre = 'corte-ideal-data-v1';
+const cacheEstilosClave = '/__corte-ideal__/estilos-base-cache.json';
+
+export interface ResultadoEstilosBase {
+  estilos: EstiloBase[];
+  desdeCache: boolean;
+  actualizadoEn: string | null;
+}
+
+function esEstiloBase(valor: unknown): valor is EstiloBase {
+  if (typeof valor !== 'object' || valor === null) return false;
+  const estilo = valor as Record<string, unknown>;
+  return typeof estilo.id_estilo === 'string' &&
+    typeof estilo.nombre === 'string' &&
+    typeof estilo.descripcion === 'string';
+}
+
+function esListaEstilosBase(valor: unknown): valor is EstiloBase[] {
+  return Array.isArray(valor) && valor.every(esEstiloBase);
+}
 
 export interface DisenoConEstilo extends DisenoCorte {
   estilos_base: Pick<EstiloBase, 'id_estilo' | 'nombre' | 'descripcion'> | null;
@@ -27,17 +48,65 @@ export type NuevoDisenoCorte = Pick<
   | 'estado_diseno'
 >;
 
-export async function obtenerEstilosBase(): Promise<EstiloBase[]> {
-  const { data, error } = await supabase
-    .from('estilos_base')
-    .select('*')
-    .order('nombre');
+export async function obtenerEstilosBase(): Promise<ResultadoEstilosBase> {
+  const url = new URL('/rest/v1/estilos_base', `${supabaseUrl.replace(/\/+$/, '')}/`);
+  url.searchParams.set('select', '*');
+  url.searchParams.set('order', 'nombre.asc');
 
-  if (error) {
-    throw error;
+  const response = await fetch(url, {
+    headers: {
+      apikey: supabasePublishableKey,
+      Accept: 'application/json',
+    },
+  });
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error(`Supabase devolvió una respuesta no válida (${response.status}).`);
   }
 
-  return data;
+  if (!response.ok) {
+    const detail = typeof payload === 'object' && payload !== null &&
+      'message' in payload && typeof payload.message === 'string'
+      ? `: ${payload.message}`
+      : '';
+    throw new Error(`Supabase respondió ${response.status}${detail}`);
+  }
+  if (!esListaEstilosBase(payload)) {
+    throw new Error('Supabase devolvió una lista de estilos con formato no válido.');
+  }
+
+  return {
+    estilos: payload,
+    desdeCache: response.headers.get('X-Corte-Ideal-Cache') === 'true',
+    actualizadoEn: response.headers.get('X-Corte-Ideal-Cache-Updated-At'),
+  };
+}
+
+export async function obtenerEstilosBaseAlmacenados(): Promise<{
+  estilos: EstiloBase[];
+  actualizadoEn: string | null;
+} | null> {
+  if (!('caches' in globalThis)) return null;
+
+  const cache = await caches.open(cacheEstilosNombre);
+  const response = await cache.match(new URL(cacheEstilosClave, window.location.origin));
+  if (!response) return null;
+
+  const guardado: unknown = await response.json();
+  const registro = typeof guardado === 'object' && guardado !== null
+    ? guardado as Record<string, unknown>
+    : null;
+  const estilos = Array.isArray(guardado)
+    ? guardado
+    : registro?.data;
+  if (!esListaEstilosBase(estilos) || estilos.length === 0) return null;
+
+  const actualizadoEn = registro && typeof registro.fetchedAt === 'string'
+    ? registro.fetchedAt
+    : response.headers.get('X-Corte-Ideal-Cache-Updated-At');
+  return { estilos, actualizadoEn };
 }
 
 export async function obtenerIdClientePorUsuario(

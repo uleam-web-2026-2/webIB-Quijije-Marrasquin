@@ -12,6 +12,7 @@
     obtenerIdClientePorUsuario,
     actualizarEstadoDisenoCorte,
     EstadoDisenoConcurrentementeModificadoError,
+    obtenerEstilosBaseAlmacenados,
     type DisenoConEstilo,
   } from './lib/consultasSupabase';
   import { cargarEnvios, guardarEnvios, type EnvioDiseño } from './lib/envios';
@@ -79,33 +80,56 @@
 
   async function cargarEstilosSupabase(): Promise<void> {
     try {
-      estilosBaseDisponibles = await obtenerEstilosBase();
-      avisoDatosAlmacenados = '';
+      const resultado = await obtenerEstilosBase();
+      if (resultado.estilos.length > 0) {
+        estilosBaseDisponibles = resultado.estilos;
+        avisoDatosAlmacenados = resultado.desdeCache
+          ? crearAvisoDatosAlmacenados(resultado.actualizadoEn)
+          : '';
+        errorEstilos = '';
+      } else {
+        const copia = await obtenerEstilosBaseAlmacenados();
+        estilosBaseDisponibles = copia?.estilos ?? [];
+        avisoDatosAlmacenados = copia
+          ? crearAvisoDatosAlmacenados(copia.actualizadoEn)
+          : '';
+        errorEstilos = '';
+      }
     } catch (error) {
       try {
-        if (!('caches' in window)) throw error;
-        const cache = await caches.open('corte-ideal-data-v1');
-        const response = await cache.match('/__corte-ideal__/estilos-base-cache.json');
-        if (!response) throw error;
-        const copia = await response.json() as { fetchedAt?: string; data?: EstiloBase[] };
-        if (!Array.isArray(copia.data)) throw error;
-        estilosBaseDisponibles = copia.data;
-        errorEstilos = '';
-        avisoDatosAlmacenados = copia.fetchedAt
-          ? `Sin conexión: mostrando datos del ${new Intl.DateTimeFormat('es-EC', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            }).format(new Date(copia.fetchedAt))}.`
-          : 'Sin conexión: mostrando una copia almacenada sin fecha conocida.';
-      } catch {
-        errorEstilos = error instanceof Error
-          ? `No se pudieron cargar los estilos desde Supabase: ${error.message}`
-          : 'No se pudieron cargar los estilos desde Supabase.';
+        const copia = await obtenerEstilosBaseAlmacenados();
+        if (copia) {
+          estilosBaseDisponibles = copia.estilos;
+          errorEstilos = '';
+          avisoDatosAlmacenados = crearAvisoDatosAlmacenados(copia.actualizadoEn);
+        } else {
+          throw error;
+        }
+      } catch (errorCopia) {
+        const detalleOriginal = error instanceof Error
+          ? error.message
+          : 'Error desconocido';
+        const detalleCopia = errorCopia instanceof Error &&
+          errorCopia !== error
+          ? ` No se pudo leer la copia almacenada: ${errorCopia.message}`
+          : '';
+        errorEstilos = `No se pudieron cargar los estilos desde Supabase: ${detalleOriginal}.${detalleCopia}`;
         avisoDatosAlmacenados = '';
       }
     } finally {
       cargandoEstilos = false;
     }
+  }
+
+  function crearAvisoDatosAlmacenados(actualizadoEn: string | null): string {
+    if (!actualizadoEn || Number.isNaN(Date.parse(actualizadoEn))) {
+      return 'Sin conexión: mostrando una copia almacenada sin fecha conocida.';
+    }
+    const fecha = new Intl.DateTimeFormat('es-EC', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(actualizadoEn));
+    return `Sin conexión: mostrando datos de las ${fecha}.`;
   }
 
   async function cargarDisenosSupabase(userId: string): Promise<void> {
