@@ -25,6 +25,8 @@
   } from './lib/diseños';
   import type { DisenoCorte as DisenoCorteSupabase, EstadoDiseno, EstiloBase } from './tipos';
   import { supabase } from './lib/supabase';
+  import { sesionCorteIdeal } from './lib/sesion.svelte';
+  import Inicio from './views/Inicio.svelte';
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
@@ -52,16 +54,15 @@
   let cargandoDetalle = $state(false);
   let errorDetalle = $state('');
   let idDisenoSeleccionado = $state<string | null>(null);
-  let usuarioAutenticado = $state(false);
+  let avisoDatosAlmacenados = $state('');
+  let detalleLocalId = $state<string | null>(null);
+  let rutaActual = $state('');
   let creandoDisenoSupabase = false;
-  let correoSesion = $state('');
-  let cargandoSesion = $state(true);
   let correoAcceso = $state('');
   let contrasenaAcceso = $state('');
   let procesandoAutenticacion = $state(false);
   let mensajeAutenticacion = $state('');
   let errorAutenticacion = $state(false);
-  let userIdActivo: string | null = null;
   let diseñoSeleccionado = $state<DiseñoCorte | null>(null);
   let versionFormulario = $state(0);
   let errorAlmacenamiento = $state('');
@@ -79,10 +80,29 @@
   async function cargarEstilosSupabase(): Promise<void> {
     try {
       estilosBaseDisponibles = await obtenerEstilosBase();
+      avisoDatosAlmacenados = '';
     } catch (error) {
-      errorEstilos = error instanceof Error
-        ? `No se pudieron cargar los estilos desde Supabase: ${error.message}`
-        : 'No se pudieron cargar los estilos desde Supabase.';
+      try {
+        if (!('caches' in window)) throw error;
+        const cache = await caches.open('corte-ideal-data-v1');
+        const response = await cache.match('/__corte-ideal__/estilos-base-cache.json');
+        if (!response) throw error;
+        const copia = await response.json() as { fetchedAt?: string; data?: EstiloBase[] };
+        if (!Array.isArray(copia.data)) throw error;
+        estilosBaseDisponibles = copia.data;
+        errorEstilos = '';
+        avisoDatosAlmacenados = copia.fetchedAt
+          ? `Sin conexión: mostrando datos del ${new Intl.DateTimeFormat('es-EC', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(copia.fetchedAt))}.`
+          : 'Sin conexión: mostrando una copia almacenada sin fecha conocida.';
+      } catch {
+        errorEstilos = error instanceof Error
+          ? `No se pudieron cargar los estilos desde Supabase: ${error.message}`
+          : 'No se pudieron cargar los estilos desde Supabase.';
+        avisoDatosAlmacenados = '';
+      }
     } finally {
       cargandoEstilos = false;
     }
@@ -100,17 +120,17 @@
 
     try {
       const resultados = await obtenerDisenosAutorizados();
-      if (userId === userIdActivo) {
+      if (userId === sesionCorteIdeal.userId) {
         disenosSupabase = resultados;
       }
     } catch (error) {
-      if (userId === userIdActivo) {
+      if (userId === sesionCorteIdeal.userId) {
         errorDisenosSupabase = error instanceof Error
           ? `No se pudieron cargar los diseños autorizados desde Supabase: ${error.message}`
           : 'No se pudieron cargar los diseños autorizados desde Supabase.';
       }
     } finally {
-      if (userId === userIdActivo) {
+      if (userId === sesionCorteIdeal.userId) {
         cargandoDisenosSupabase = false;
       }
     }
@@ -136,7 +156,7 @@
       if (!userData.user || userData.user.id !== sessionData.session.user.id) {
         return { error: 'No se pudo validar tu sesión. Inicia sesión nuevamente.' };
       }
-      if (userData.user.id !== userIdActivo) {
+      if (userData.user.id !== sesionCorteIdeal.userId) {
         actualizarSesion(sessionData.session);
       }
 
@@ -188,7 +208,7 @@
   }
 
   async function verDetalleDiseno(idDiseno: string): Promise<void> {
-    const userId = userIdActivo;
+    const userId = sesionCorteIdeal.userId;
     if (!userId) return;
 
     idDisenoSeleccionado = idDiseno;
@@ -198,17 +218,17 @@
 
     try {
       const resultado = await obtenerDisenoConEstiloPorId(idDiseno);
-      if (userId === userIdActivo && idDiseno === idDisenoSeleccionado) {
+      if (userId === sesionCorteIdeal.userId && idDiseno === idDisenoSeleccionado) {
         detalleDiseno = resultado;
       }
     } catch (error) {
-      if (userId === userIdActivo && idDiseno === idDisenoSeleccionado) {
+      if (userId === sesionCorteIdeal.userId && idDiseno === idDisenoSeleccionado) {
         errorDetalle = error instanceof Error
           ? `No se pudo cargar el detalle relacionado desde Supabase: ${error.message}`
           : 'No se pudo cargar el detalle relacionado desde Supabase.';
       }
     } finally {
-      if (userId === userIdActivo && idDiseno === idDisenoSeleccionado) {
+      if (userId === sesionCorteIdeal.userId && idDiseno === idDisenoSeleccionado) {
         cargandoDetalle = false;
       }
     }
@@ -307,20 +327,21 @@
   }
 
   async function recargarDisenosTrasConflicto(): Promise<void> {
-    if (!userIdActivo || cargandoDisenosSupabase) return;
+    if (!sesionCorteIdeal.userId || cargandoDisenosSupabase) return;
     requiereRecargaDisenos = false;
     mensajeActualizacionEstado = '';
     errorActualizacionEstado = false;
-    await cargarDisenosSupabase(userIdActivo);
+    await cargarDisenosSupabase(sesionCorteIdeal.userId);
   }
 
   function actualizarSesion(session: Session | null): void {
     const nuevoUserId = session?.user.id ?? null;
-    usuarioAutenticado = nuevoUserId !== null;
-    correoSesion = session?.user.email ?? '';
+    const userIdAnterior = sesionCorteIdeal.userId;
+    sesionCorteIdeal.autenticada = nuevoUserId !== null;
+    sesionCorteIdeal.correo = session?.user.email ?? '';
+    sesionCorteIdeal.userId = nuevoUserId;
 
-    if (nuevoUserId === userIdActivo) return;
-    userIdActivo = nuevoUserId;
+    if (nuevoUserId === userIdAnterior) return;
 
     if (nuevoUserId) {
       void cargarDisenosSupabase(nuevoUserId);
@@ -392,7 +413,7 @@
         ? `No se pudo validar la sesión con el servidor: ${error.message}`
         : 'No se pudo validar la sesión con el servidor. Inicia sesión nuevamente.';
     } finally {
-      cargandoSesion = false;
+      sesionCorteIdeal.cargando = false;
     }
   }
 
@@ -454,6 +475,18 @@
   }
 
   onMount(() => {
+    const actualizarRuta = (): void => {
+      const fragmento = window.location.hash.slice(1);
+      rutaActual = fragmento.split('/')[0];
+      const coincidenciaDiseno = fragmento.match(/^diseno\/(.+)$/);
+      detalleLocalId = coincidenciaDiseno?.[1] ?? null;
+      if (fragmento.startsWith('diseno/')) {
+        requestAnimationFrame(() => document.getElementById('detalle-diseno-local')?.scrollIntoView());
+      }
+    };
+    actualizarRuta();
+    window.addEventListener('hashchange', actualizarRuta);
+
     void cargarEstilosSupabase();
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       queueMicrotask(() => {
@@ -502,7 +535,10 @@
         : 'No se pudieron cargar los envíos locales.';
     }
 
-    return () => authListener.subscription.unsubscribe();
+    return () => {
+      authListener.subscription.unsubscribe();
+      window.removeEventListener('hashchange', actualizarRuta);
+    };
   });
 
   function guardarDiseño(
@@ -647,11 +683,11 @@
 
     <nav class="menu" aria-label="Navegación principal">
       <ul>
-        <li><a href="#disenos" aria-current="page">Mis diseños</a></li>
-        <li><a href="#formulario">Personalizar corte</a></li>
-        <li><a href="#barberias">Barberías</a></li>
-        <li><a href="#envio">Enviar diseño</a></li>
-        <li><a href="#panel-barberia">Panel de barbería</a></li>
+        <li><a href="#disenos" aria-current={rutaActual === 'disenos' ? 'page' : undefined}>Mis diseños</a></li>
+        <li><a href="#formulario" aria-current={rutaActual === 'formulario' ? 'page' : undefined}>Personalizar corte</a></li>
+        <li><a href="#barberias" aria-current={rutaActual === 'barberias' ? 'page' : undefined}>Barberías</a></li>
+        <li><a href="#envio" aria-current={rutaActual === 'envio' ? 'page' : undefined}>Enviar diseño</a></li>
+        <li><a href="#panel-barberia" aria-current={rutaActual === 'panel-barberia' ? 'page' : undefined}>Panel de barbería</a></li>
       </ul>
     </nav>
 
@@ -659,14 +695,11 @@
   </header>
 
   <main class="contenido">
-    <section class="portada" aria-labelledby="titulo-principal">
-      <p class="etiqueta">DISEÑA TU PROPIO ESTILO</p>
-      <h1 id="titulo-principal">Personaliza el corte que tienes en mente</h1>
-      <p class="portada-texto">
-        Define cada característica de tu corte y guarda una ficha textual clara
-        para comunicar tus preferencias.
-      </p>
-    </section>
+    <Inicio />
+
+    {#if avisoDatosAlmacenados}
+      <p class="mensaje-error" role="status">{avisoDatosAlmacenados}</p>
+    {/if}
 
     {#if errorAlmacenamiento}
       <p class="mensaje-error" role="alert">{errorAlmacenamiento}</p>
@@ -684,11 +717,11 @@
 
     <section id="acceso" class="tarjeta formulario-diseno" aria-labelledby="titulo-acceso">
       <p class="etiqueta">CUENTA DE CLIENTE</p>
-      <h2 id="titulo-acceso">{usuarioAutenticado ? 'Sesión activa' : 'Iniciar sesión'}</h2>
-      {#if cargandoSesion}
+      <h2 id="titulo-acceso">{sesionCorteIdeal.autenticada ? 'Sesión activa' : 'Iniciar sesión'}</h2>
+      {#if sesionCorteIdeal.cargando}
         <p role="status">Comprobando sesión...</p>
-      {:else if usuarioAutenticado}
-        <p>Sesión iniciada como {correoSesion}.</p>
+      {:else if sesionCorteIdeal.autenticada}
+        <p>Sesión iniciada como {sesionCorteIdeal.correo}.</p>
         <button
           class="accion-seleccion"
           type="button"
@@ -733,7 +766,7 @@
       {/if}
     </section>
 
-    {#if !cargandoSesion && usuarioAutenticado}
+    {#if !sesionCorteIdeal.cargando && sesionCorteIdeal.autenticada}
       <section id="disenos-supabase" class="tarjeta" aria-labelledby="titulo-disenos-supabase">
         <div class="cabecera-seccion">
           <div>
@@ -1066,12 +1099,26 @@
             <p><strong>Observaciones:</strong> {diseño.observaciones || 'Sin observaciones'}</p>
 
             {#if diseño.estado !== 'Finalizado'}
+              <a href={`#diseno/${diseño.id}`}>Ver detalle</a>
               <a href="#formulario" onclick={() => seleccionarParaEditar(diseño)}>Editar diseño</a>
             {:else}
               <p>Este diseño está finalizado y no se puede modificar.</p>
             {/if}
           </article>
         {/each}
+      {/if}
+
+      {#if detalleLocalId}
+        {@const diseñoDetalle = diseños.find((diseño) => diseño.id === detalleLocalId)}
+        {#if diseñoDetalle}
+          <article id="detalle-diseno-local" class="tarjeta" aria-labelledby="titulo-detalle-local">
+            <p class="etiqueta">DETALLE DEL DISEÑO LOCAL</p>
+            <h2 id="titulo-detalle-local">{diseñoDetalle.nombreDiseño}</h2>
+            <p><strong>Cliente:</strong> {diseñoDetalle.cliente}</p>
+            <p><strong>Estado:</strong> {diseñoDetalle.estado}</p>
+            <p><strong>Estilo base:</strong> {diseñoDetalle.estiloBase || 'Sin seleccionar'}</p>
+          </article>
+        {/if}
       {/if}
     </section>
   </main>

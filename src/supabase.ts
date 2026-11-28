@@ -1,5 +1,5 @@
 export const URL_BASE: string = import.meta.env.VITE_SUPABASE_URL;
-export const CLAVE_PUBLICA: string = import.meta.env.VITE_SUPABASE_CLAVE;
+export const CLAVE_PUBLICA: string = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 const CLAVE_SESION = "mesa.sesion";
 
