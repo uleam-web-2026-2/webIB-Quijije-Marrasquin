@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Corte Ideal — Hito 3, migración incremental 001.
 -- Ejecutar el archivo completo desde Supabase SQL Editor tras revisar el preflight.
 -- No elimina registros ni crea barberías de demostración.
@@ -7,6 +9,7 @@ DO $preflight$
 DECLARE
   unexpected_policies TEXT;
   missing_columns TEXT;
+  invalid_id_types TEXT;
 BEGIN
   IF to_regclass('public.clientes') IS NULL
     OR to_regclass('public.barberias') IS NULL
@@ -69,6 +72,42 @@ BEGIN
       missing_columns;
   END IF;
 
+  WITH required_ids(tabla, columna) AS (
+    VALUES
+      ('clientes', 'id_cliente'),
+      ('clientes', 'usuario_id'),
+      ('barberias', 'id_barberia'),
+      ('barberias', 'usuario_id'),
+      ('estilos_base', 'id_estilo'),
+      ('disenos_corte', 'id_diseno'),
+      ('envios_diseno', 'id_envio')
+  )
+  SELECT string_agg(format('%I.%I (%s)', r.tabla, r.columna, c.data_type), ', ')
+    INTO invalid_id_types
+  FROM required_ids AS r
+  JOIN information_schema.columns AS c
+    ON c.table_schema = 'public'
+    AND c.table_name = r.tabla
+    AND c.column_name = r.columna
+  WHERE c.data_type <> 'uuid';
+
+  IF invalid_id_types IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Los identificadores y referencias de usuario deben ser UUID (%). No se modificó ninguna tabla.',
+      invalid_id_types;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.clientes
+    WHERE usuario_id IS NOT NULL
+    GROUP BY usuario_id
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION
+      'Hay perfiles cliente duplicados por usuario_id. Revisarlos manualmente; la migración no elimina filas.';
+  END IF;
+
   SELECT string_agg(format('%I.%I: %I', schemaname, tablename, policyname), ', ')
     INTO unexpected_policies
   FROM pg_policies
@@ -107,6 +146,43 @@ BEGIN
   END IF;
 END
 $preflight$;
+
+ALTER TABLE public.clientes
+  ALTER COLUMN id_cliente SET DEFAULT gen_random_uuid();
+ALTER TABLE public.barberias
+  ALTER COLUMN id_barberia SET DEFAULT gen_random_uuid();
+ALTER TABLE public.estilos_base
+  ALTER COLUMN id_estilo SET DEFAULT gen_random_uuid();
+ALTER TABLE public.disenos_corte
+  ALTER COLUMN id_diseno SET DEFAULT gen_random_uuid();
+ALTER TABLE public.envios_diseno
+  ALTER COLUMN id_envio SET DEFAULT gen_random_uuid();
+
+DO $cliente_usuario_unico$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_index AS i
+    JOIN pg_attribute AS a
+      ON a.attrelid = i.indrelid
+      AND a.attname = 'usuario_id'
+      AND NOT a.attisdropped
+    WHERE i.indrelid = 'public.clientes'::regclass
+      AND i.indisunique
+      AND i.indimmediate
+      AND i.indisvalid
+      AND i.indisready
+      AND i.indpred IS NULL
+      AND i.indexprs IS NULL
+      AND i.indnkeyatts = 1
+      AND i.indnatts = 1
+      AND i.indkey[0] = a.attnum
+  ) THEN
+    CREATE UNIQUE INDEX hito3_clientes_usuario_id_uidx
+      ON public.clientes (usuario_id);
+  END IF;
+END
+$cliente_usuario_unico$;
 
 -- Se asigna a clientes un perfil básico al registrarse. Los metadatos nunca otorgan
 -- el rol de barbería; esa asociación la realiza una persona administradora.
@@ -537,16 +613,27 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
-  SELECT d, c.nombre
-    INTO diseno, cliente_nombre
+  SELECT d.*
+    INTO diseno
   FROM public.disenos_corte AS d
   JOIN public.clientes AS c ON c.id_cliente = d.id_cliente
   WHERE d.id_diseno = p_id_diseno
     AND c.usuario_id = usuario_id
-  FOR UPDATE OF d;
+  FOR UPDATE OF d, c;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'El diseño no existe o no pertenece a esta cuenta.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  SELECT c.nombre
+    INTO cliente_nombre
+  FROM public.clientes AS c
+  WHERE c.id_cliente = diseno.id_cliente
+    AND c.usuario_id = usuario_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El perfil cliente no está disponible para esta cuenta.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -624,16 +711,27 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  SELECT e, b.costo_servicio
-    INTO envio, costo_configurado
+  SELECT e.*
+    INTO envio
   FROM public.envios_diseno AS e
   JOIN public.barberias AS b ON b.id_barberia = e.id_barberia
   WHERE e.id_envio = p_id_envio
     AND b.usuario_id = usuario_id
-  FOR UPDATE OF e;
+  FOR UPDATE OF e, b;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'La solicitud no existe o no pertenece a esta barbería.'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  SELECT b.costo_servicio
+    INTO costo_configurado
+  FROM public.barberias AS b
+  WHERE b.id_barberia = envio.id_barberia
+    AND b.usuario_id = usuario_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La barbería ya no está disponible para esta cuenta.'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -675,3 +773,5 @@ GRANT EXECUTE ON FUNCTION public.hito3_responder_envio(UUID, TEXT)
   TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;
