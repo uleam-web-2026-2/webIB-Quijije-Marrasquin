@@ -1,6 +1,8 @@
 -- Esquema relacional de Corte Ideal — Diseña tu propio estilo.
 -- Este archivo documenta tablas, restricciones y políticas SELECT existentes;
--- no inserta datos y no debe ejecutarse como parte de esta actualización local.
+-- conserva la línea base de Hito 2 y no debe ejecutarse como parte de esta
+-- actualización local. El delta propuesto para Hito 3 está en
+-- docs/hito3/migraciones/001_roles_diseno_envios.sql y tampoco se ha aplicado.
 
 -- Clientes de la aplicación. usuario_id puede ser NULL para registros de demostración.
 CREATE TABLE IF NOT EXISTS public.clientes (
@@ -194,3 +196,12 @@ CREATE POLICY "Clientes actualizan sus propios disenos"
         AND cliente.usuario_id = (SELECT auth.uid())
     )
   );
+
+-- Modelo objetivo Hito 3 (solo documental; el delta ejecutable está separado):
+-- public.barberias.costo_servicio NUMERIC(10,2) NULL.
+-- public.envios_diseno.costo_servicio NUMERIC(10,2) NULL.
+-- public.envios_diseno.estado_pago TEXT NOT NULL DEFAULT 'Pendiente',
+--   limitado a 'Pendiente' o 'Pagado'.
+-- La migración añade unicidad de (id_diseno, id_barberia), trigger de perfil,
+-- validación de transiciones de diseño, funciones RPC de perfiles/envíos,
+-- políticas RLS y privilegios por columna. No se afirma que esté desplegado.

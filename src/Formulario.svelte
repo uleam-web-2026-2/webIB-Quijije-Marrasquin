@@ -38,6 +38,9 @@
 
   let {
     diseñoSeleccionado,
+    disenoSupabaseSeleccionado,
+    nombreClienteAutenticado,
+    puedeGuardarSupabase,
     versionFormulario,
     estilosBaseDisponibles,
     cargandoEstilos,
@@ -46,6 +49,9 @@
     onGuardarSupabase,
   }: {
     diseñoSeleccionado: DiseñoCorte | null;
+    disenoSupabaseSeleccionado: DisenoCorteSupabase | null;
+    nombreClienteAutenticado: string;
+    puedeGuardarSupabase: boolean;
     versionFormulario: number;
     estilosBaseDisponibles: EstiloBase[];
     cargandoEstilos: boolean;
@@ -57,6 +63,8 @@
     ) => ResultadoGuardado;
     onGuardarSupabase: (
       diseño: CaracteristicasDiseño,
+      disenoActual: DisenoCorteSupabase | null,
+      finalizar: boolean,
     ) => Promise<ResultadoGuardadoSupabase>;
   } = $props();
 
@@ -68,6 +76,7 @@
   let intentoFinalizar = $state(false);
   let intentoGuardarSupabase = $state(false);
   let procesandoGuardadoSupabase = $state(false);
+  let idEdicionSupabase = $state<string | null>(null);
   let borradorListo = $state(false);
   let errorBorrador = $state('');
   let versionBorrador = $state(0);
@@ -161,6 +170,34 @@
   });
 
   $effect(() => {
+    const disenoRemoto = disenoSupabaseSeleccionado;
+    if (disenoRemoto) {
+      const estilo = estilosBaseDisponibles.find(
+        (opcion) => opcion.id_estilo === disenoRemoto.id_estilo,
+      );
+      formulario = {
+        cliente: nombreClienteAutenticado,
+        nombreDiseño: disenoRemoto.nombre_diseno,
+        estiloBase: estilo?.nombre ?? '',
+        tipoDegradado: disenoRemoto.tipo_degradado ?? '',
+        longitudSuperior: disenoRemoto.longitud_superior ?? '',
+        textura: disenoRemoto.textura ?? '',
+        diseñoLateral: disenoRemoto.diseno_lateral ?? '',
+        terminacionNuca: disenoRemoto.terminacion_nuca ?? '',
+        estiloBarba: disenoRemoto.estilo_barba ?? '',
+        observaciones: disenoRemoto.observaciones ?? '',
+      };
+      idEdicionSupabase = disenoRemoto.id_diseno;
+      idEdicion = disenoRemoto.id_diseno;
+      mensaje = '';
+      esError = false;
+      intentoGuardar = false;
+      intentoFinalizar = false;
+      intentoGuardarSupabase = false;
+      ultimaVersionFormulario = versionFormulario;
+      return;
+    }
+
     const diseño = diseñoSeleccionado;
     if (diseño) {
       formulario = {
@@ -175,6 +212,7 @@
         estiloBarba: diseño.estiloBarba,
         observaciones: diseño.observaciones,
       };
+      idEdicionSupabase = null;
       idEdicion = diseño.id;
       mensaje = '';
       esError = false;
@@ -182,8 +220,12 @@
       intentoFinalizar = false;
       intentoGuardarSupabase = false;
       ultimaVersionFormulario = versionFormulario;
-    } else if (versionFormulario !== ultimaVersionFormulario) {
+    } else if (
+      versionFormulario !== ultimaVersionFormulario ||
+      idEdicionSupabase !== null
+    ) {
       formulario = diseñoVacio();
+      idEdicionSupabase = null;
       idEdicion = null;
       mensaje = '';
       esError = false;
@@ -217,7 +259,11 @@
       : 'guardar';
 
     if (accion === 'guardar-supabase') {
-      void guardarEnSupabase();
+      void guardarEnSupabase(false);
+      return;
+    }
+    if (accion === 'finalizar-supabase') {
+      void guardarEnSupabase(true);
       return;
     }
 
@@ -273,18 +319,39 @@
     }
   }
 
-  async function guardarEnSupabase(): Promise<void> {
+  async function guardarEnSupabase(finalizar: boolean): Promise<void> {
     if (procesandoGuardadoSupabase) return;
 
     intentoGuardar = true;
-    intentoFinalizar = false;
+    intentoFinalizar = finalizar;
     intentoGuardarSupabase = true;
     esError = true;
     mensaje = '';
     procesandoGuardadoSupabase = true;
 
     try {
-      const resultado = await onGuardarSupabase({ ...formulario });
+      if (!formulario.nombreDiseño.trim()) {
+        mensaje = 'Escribe un nombre para el diseño.';
+        return;
+      }
+      if (finalizar && !estaCompleto(formulario)) {
+        mensaje = 'Completa todas las características obligatorias antes de finalizar.';
+        return;
+      }
+      if (
+        finalizar &&
+        (!disenoSupabaseSeleccionado ||
+          disenoSupabaseSeleccionado.estado_diseno !== 'Personalizado')
+      ) {
+        mensaje = 'Guarda primero el diseño como Personalizado antes de finalizarlo.';
+        return;
+      }
+
+      const resultado = await onGuardarSupabase(
+        { ...formulario },
+        disenoSupabaseSeleccionado,
+        finalizar,
+      );
       if (resultado.error || !resultado.diseno) {
         mensaje = resultado.error ?? 'No se pudo guardar el diseño en Supabase.';
         return;
@@ -294,7 +361,11 @@
       intentoGuardar = false;
       intentoGuardarSupabase = false;
       limpiarBorradorSesion();
-      mensaje = 'Diseño guardado en Supabase correctamente.';
+      mensaje = finalizar
+        ? 'Diseño finalizado correctamente en Supabase.'
+        : resultado.diseno.estado_diseno === 'Borrador'
+          ? 'Borrador guardado en Supabase. Completa las características y guárdalo de nuevo para marcarlo como Personalizado.'
+          : 'Diseño guardado en Supabase correctamente.';
     } catch (error) {
       mensaje = error instanceof Error
         ? `No se pudo guardar el diseño en Supabase: ${error.message}`
@@ -320,10 +391,10 @@
         type="text"
         autocomplete="name"
         bind:value={formulario.cliente}
-        aria-invalid={campoInvalido(formulario.cliente)}
-        aria-describedby={campoInvalido(formulario.cliente) ? 'error-nombre-cliente' : undefined}
+        aria-invalid={campoInvalido(formulario.cliente) && !nombreClienteAutenticado}
+        aria-describedby={campoInvalido(formulario.cliente) && !nombreClienteAutenticado ? 'error-nombre-cliente' : undefined}
       />
-      {#if campoInvalido(formulario.cliente)}
+      {#if campoInvalido(formulario.cliente) && !nombreClienteAutenticado}
         <p id="error-nombre-cliente" class="mensaje-error">Escribe el nombre del cliente.</p>
       {/if}
     </div>
@@ -511,15 +582,31 @@
       <p class={esError ? 'mensaje-error' : ''} role={esError ? 'alert' : 'status'}>{mensaje}</p>
     {/if}
 
-    <button type="submit" name="accion" value="guardar">Guardar diseño</button>
-    <button type="submit" name="accion" value="finalizar">Finalizar diseño</button>
-    <button
-      type="submit"
-      name="accion"
-      value="guardar-supabase"
-      disabled={procesandoGuardadoSupabase}
-    >
-      {procesandoGuardadoSupabase ? 'Guardando en Supabase...' : 'Guardar en Supabase'}
+    <button type="submit" name="accion" value="guardar" disabled={idEdicionSupabase !== null}>
+      Guardar diseño
     </button>
+    <button type="submit" name="accion" value="finalizar" disabled={idEdicionSupabase !== null}>
+      Finalizar diseño
+    </button>
+    {#if puedeGuardarSupabase}
+      <button
+        type="submit"
+        name="accion"
+        value="guardar-supabase"
+        disabled={procesandoGuardadoSupabase}
+      >
+        {procesandoGuardadoSupabase ? 'Guardando en Supabase...' : 'Guardar en Supabase'}
+      </button>
+      {#if disenoSupabaseSeleccionado?.estado_diseno === 'Personalizado'}
+        <button
+          type="submit"
+          name="accion"
+          value="finalizar-supabase"
+          disabled={procesandoGuardadoSupabase}
+        >
+          {procesandoGuardadoSupabase ? 'Finalizando en Supabase...' : 'Finalizar en Supabase'}
+        </button>
+      {/if}
+    {/if}
   </form>
 </section>

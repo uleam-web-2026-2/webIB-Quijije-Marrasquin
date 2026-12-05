@@ -5,11 +5,11 @@
   import { barberiasRegistradas } from './lib/data/barberias';
   import type { Barberia } from './lib/data/barberias';
   import {
+    actualizarDisenoCorte,
     crearDisenoCorte,
     obtenerEstilosBase,
     obtenerDisenosAutorizados,
     obtenerDisenoConEstiloPorId,
-    obtenerIdClientePorUsuario,
     actualizarEstadoDisenoCorte,
     EstadoDisenoConcurrentementeModificadoError,
     obtenerEstilosBaseAlmacenados,
@@ -24,7 +24,24 @@
     type DiseñoCorte,
     type EstadoDiseño,
   } from './lib/diseños';
-  import type { DisenoCorte as DisenoCorteSupabase, EstadoDiseno, EstiloBase } from './tipos';
+  import type {
+    Barberia as BarberiaSupabase,
+    DisenoCorte as DisenoCorteSupabase,
+    EnvioDiseno,
+    EstadoDiseno,
+    EstadoEnvio,
+    EstiloBase,
+  } from './tipos';
+  import {
+    enviarDisenoABarberia,
+    obtenerBarberiasDisponibles,
+    obtenerEnviosBarberia,
+    obtenerEnviosCliente,
+    obtenerMiBarberia,
+    obtenerPerfilCliente,
+    responderEnvioBarberia,
+    type EnvioBarberia,
+  } from './lib/negocioSupabase';
   import { supabase } from './lib/supabase';
   import { sesionCorteIdeal } from './lib/sesion.svelte';
   import Inicio from './views/Inicio.svelte';
@@ -37,9 +54,9 @@
   let cargandoEstilos = $state(true);
   let errorEstilos = $state('');
   let disenosSupabase = $state<DisenoCorteSupabase[]>([]);
+  let disenoSupabaseSeleccionado = $state<DisenoCorteSupabase | null>(null);
   let cargandoDisenosSupabase = $state(false);
   let errorDisenosSupabase = $state('');
-  let estadoObjetivoDiseno = $state<Record<string, EstadoDiseno>>({});
   let actualizandoEstadoDisenoId = $state<string | null>(null);
   let mensajeActualizacionEstado = $state('');
   let errorActualizacionEstado = $state(false);
@@ -61,6 +78,24 @@
   let creandoDisenoSupabase = false;
   let correoAcceso = $state('');
   let contrasenaAcceso = $state('');
+  let correoRegistro = $state('');
+  let nombreRegistro = $state('');
+  let contrasenaRegistro = $state('');
+  let contrasenaNueva = $state('');
+  let modoRecuperacion = $state(false);
+  let correoRecuperacion = $state('');
+  let barberiasSupabase = $state<BarberiaSupabase[]>([]);
+  let errorBarberiasSupabase = $state('');
+  let enviosClienteSupabase = $state<EnvioDiseno[]>([]);
+  let enviosBarberiaSupabase = $state<EnvioBarberia[]>([]);
+  let cargandoEnviosSupabase = $state(false);
+  let errorEnviosSupabase = $state('');
+  let disenoRemotoParaEnviar = $state('');
+  let barberiaRemotaSeleccionada = $state('');
+  let procesandoEnvioRemoto = $state(false);
+  let envioRemotoMensaje = $state('');
+  let envioRemotoError = $state(false);
+  let envioEnProceso = $state<string | null>(null);
   let procesandoAutenticacion = $state(false);
   let mensajeAutenticacion = $state('');
   let errorAutenticacion = $state(false);
@@ -72,9 +107,9 @@
   let envios = $state<EnvioDiseño[]>([]);
   let diseñoParaEnviarId = $state('');
   let barberiaPanelId = $state('');
-  let enviosRecibidos = $derived(
-    envios.filter((envio) => envio.idBarberia === barberiaPanelId),
-  );
+  let enviosRecibidos = $derived(envios.filter(
+    (envio) => envio.idBarberia === barberiaPanelId,
+  ));
   let mensajeEnvio = $state('');
   let errorEnvio = $state(false);
 
@@ -134,7 +169,6 @@
 
   async function cargarDisenosSupabase(userId: string): Promise<void> {
     disenosSupabase = [];
-    estadoObjetivoDiseno = {};
     detalleDiseno = null;
     idDisenoSeleccionado = null;
     errorDisenosSupabase = '';
@@ -160,8 +194,109 @@
     }
   }
 
+  async function cargarBarberiasSupabase(): Promise<void> {
+    try {
+      barberiasSupabase = await obtenerBarberiasDisponibles();
+      errorBarberiasSupabase = '';
+    } catch (error) {
+      errorBarberiasSupabase = error instanceof Error
+        ? `No se pudieron cargar las barberías desde Supabase: ${error.message}`
+        : 'No se pudieron cargar las barberías desde Supabase.';
+    }
+  }
+
+  async function cargarEnviosSupabase(
+    userId: string,
+    rol: 'cliente' | 'barberia',
+  ): Promise<void> {
+    cargandoEnviosSupabase = true;
+    errorEnviosSupabase = '';
+    enviosClienteSupabase = [];
+    enviosBarberiaSupabase = [];
+
+    try {
+      if (rol === 'cliente') {
+        const resultado = await obtenerEnviosCliente();
+        if (sesionCorteIdeal.userId === userId && sesionCorteIdeal.rol === rol) {
+          enviosClienteSupabase = resultado;
+        }
+      } else {
+        const resultado = await obtenerEnviosBarberia();
+        if (sesionCorteIdeal.userId === userId && sesionCorteIdeal.rol === rol) {
+          enviosBarberiaSupabase = resultado;
+        }
+      }
+    } catch (error) {
+      if (sesionCorteIdeal.userId === userId) {
+        errorEnviosSupabase = error instanceof Error
+          ? `No se pudieron cargar los envíos desde Supabase: ${error.message}`
+          : 'No se pudieron cargar los envíos desde Supabase.';
+      }
+    } finally {
+      if (sesionCorteIdeal.userId === userId) {
+        cargandoEnviosSupabase = false;
+      }
+    }
+  }
+
+  async function cargarPerfilUsuario(userId: string): Promise<void> {
+    sesionCorteIdeal.cargandoPerfil = true;
+    sesionCorteIdeal.errorPerfil = '';
+    sesionCorteIdeal.nombre = '';
+    sesionCorteIdeal.idCliente = null;
+    sesionCorteIdeal.idBarberia = null;
+    sesionCorteIdeal.rol = null;
+
+    try {
+      const [perfilCliente, miBarberia] = await Promise.all([
+        obtenerPerfilCliente(),
+        obtenerMiBarberia(),
+      ]);
+      if (sesionCorteIdeal.userId !== userId) return;
+
+      if (perfilCliente && miBarberia) {
+        throw new Error(
+          'La cuenta tiene perfiles de cliente y barbería. Un administrador debe dejar asignado un solo rol.',
+        );
+      }
+      if (!perfilCliente && !miBarberia) {
+        throw new Error(
+          'La cuenta no tiene un perfil de cliente ni una barbería asignada. Contacta al administrador.',
+        );
+      }
+
+      const rol: 'cliente' | 'barberia' = perfilCliente ? 'cliente' : 'barberia';
+      if (perfilCliente) {
+        sesionCorteIdeal.rol = 'cliente';
+        sesionCorteIdeal.nombre = perfilCliente.nombre;
+        sesionCorteIdeal.idCliente = perfilCliente.id_cliente;
+      } else if (miBarberia) {
+        sesionCorteIdeal.rol = 'barberia';
+        sesionCorteIdeal.nombre = miBarberia.nombre;
+        sesionCorteIdeal.idBarberia = miBarberia.id_barberia;
+      }
+
+      await Promise.all([
+        cargarDisenosSupabase(userId),
+        cargarEnviosSupabase(userId, rol),
+      ]);
+    } catch (error) {
+      if (sesionCorteIdeal.userId === userId) {
+        sesionCorteIdeal.errorPerfil = error instanceof Error
+          ? error.message
+          : 'No se pudo determinar el rol de esta cuenta.';
+      }
+    } finally {
+      if (sesionCorteIdeal.userId === userId) {
+        sesionCorteIdeal.cargandoPerfil = false;
+      }
+    }
+  }
+
   async function guardarDisenoSupabase(
     datos: CaracteristicasDiseño,
+    disenoActual: DisenoCorteSupabase | null,
+    finalizar: boolean,
   ): Promise<{ diseno?: DisenoCorteSupabase; error?: string }> {
     if (creandoDisenoSupabase) {
       return { error: 'Ya se está procesando el guardado en Supabase.' };
@@ -182,10 +317,14 @@
       }
       if (userData.user.id !== sesionCorteIdeal.userId) {
         actualizarSesion(sessionData.session);
+        return { error: 'La sesión cambió. Espera a que se cargue tu perfil e inténtalo nuevamente.' };
       }
 
-      if (!datos.cliente.trim() || !datos.nombreDiseño.trim()) {
-        return { error: 'El nombre del cliente y el nombre del diseño son obligatorios.' };
+      if (sesionCorteIdeal.rol !== 'cliente' || !sesionCorteIdeal.idCliente) {
+        return { error: 'Solo una cuenta cliente puede guardar o finalizar sus diseños.' };
+      }
+      if (!datos.nombreDiseño.trim()) {
+        return { error: 'El nombre del diseño es obligatorio.' };
       }
 
       const estiloSeleccionado = datos.estiloBase.trim()
@@ -197,15 +336,7 @@
         };
       }
 
-      const idCliente = await obtenerIdClientePorUsuario(userData.user.id);
-      if (!idCliente) {
-        return {
-          error: 'Tu cuenta no tiene un perfil de cliente asociado. Contacta al administrador.',
-        };
-      }
-
-      const diseno = await crearDisenoCorte({
-        id_cliente: idCliente,
+      const campos = {
         id_estilo: estiloSeleccionado?.id_estilo ?? null,
         nombre_diseno: datos.nombreDiseño.trim(),
         tipo_degradado: datos.tipoDegradado.trim() || null,
@@ -215,10 +346,55 @@
         terminacion_nuca: datos.terminacionNuca.trim() || null,
         estilo_barba: datos.estiloBarba.trim() || null,
         observaciones: datos.observaciones.trim() || null,
-        estado_diseno: 'Borrador',
-      });
+      };
+      let diseno: DisenoCorteSupabase;
 
+      if (finalizar) {
+        if (
+          !disenoActual ||
+          disenoActual.estado_diseno !== 'Personalizado' ||
+          !puedeFinalizarDiseno(disenoActual)
+        ) {
+          return { error: 'Solo se puede finalizar un diseño Personalizado y completo.' };
+        }
+        const actualizado = await actualizarEstadoDisenoCorte(
+          disenoActual.id_diseno,
+          'Personalizado',
+          disenoActual.actualizado_en,
+          'Finalizado',
+        );
+        diseno = {
+          ...disenoActual,
+          estado_diseno: actualizado.estado_diseno,
+          actualizado_en: actualizado.actualizado_en,
+        };
+      } else if (disenoActual) {
+        if (disenoActual.estado_diseno === 'Finalizado') {
+          return { error: 'Los diseños finalizados no se pueden modificar.' };
+        }
+        const nuevoEstado: 'Borrador' | 'Personalizado' =
+          disenoActual.estado_diseno === 'Borrador' && estaCompleto(datos)
+            ? 'Personalizado'
+            : disenoActual.estado_diseno;
+        diseno = await actualizarDisenoCorte(
+          disenoActual.id_diseno,
+          disenoActual.estado_diseno,
+          disenoActual.actualizado_en,
+          campos,
+          nuevoEstado,
+        );
+      } else {
+        if (finalizar) {
+          return { error: 'Guarda primero el diseño antes de finalizarlo.' };
+        }
+        diseno = await crearDisenoCorte({
+          id_cliente: sesionCorteIdeal.idCliente,
+          ...campos,
+          estado_diseno: 'Borrador',
+        });
+      }
       await cargarDisenosSupabase(userData.user.id);
+      disenoSupabaseSeleccionado = diseno;
       return { diseno };
     } catch (error) {
       return {
@@ -258,20 +434,6 @@
     }
   }
 
-  function estadoDestinoDiseno(idDiseno: string, estadoActual: EstadoDiseno): EstadoDiseno {
-    return estadoObjetivoDiseno[idDiseno] ?? estadoActual;
-  }
-
-  function seleccionarEstadoDiseno(idDiseno: string, valor: string): void {
-    if (
-      valor === 'Borrador' ||
-      valor === 'Personalizado' ||
-      valor === 'Finalizado'
-    ) {
-      estadoObjetivoDiseno[idDiseno] = valor;
-    }
-  }
-
   function cambiarFiltroDisenosSupabase(valor: string): void {
     if (
       valor !== 'Todos' &&
@@ -306,12 +468,15 @@
     );
   }
 
-  async function actualizarEstadoDiseno(diseno: DisenoCorteSupabase): Promise<void> {
+  async function finalizarDisenoSupabase(diseno: DisenoCorteSupabase): Promise<void> {
     if (actualizandoEstadoDisenoId) return;
 
-    const nuevoEstado = estadoDestinoDiseno(diseno.id_diseno, diseno.estado_diseno);
-    if (nuevoEstado === diseno.estado_diseno) return;
-    if (nuevoEstado === 'Finalizado' && !puedeFinalizarDiseno(diseno)) {
+    if (diseno.estado_diseno !== 'Personalizado') {
+      mensajeActualizacionEstado = 'Solo se pueden finalizar diseños Personalizados.';
+      errorActualizacionEstado = true;
+      return;
+    }
+    if (!puedeFinalizarDiseno(diseno)) {
       mensajeActualizacionEstado =
         'Completa el estilo base y todas las características obligatorias antes de finalizar.';
       errorActualizacionEstado = true;
@@ -325,18 +490,26 @@
     try {
       const resultado = await actualizarEstadoDisenoCorte(
         diseno.id_diseno,
-        diseno.estado_diseno,
-        nuevoEstado,
+        'Personalizado',
+        diseno.actualizado_en,
+        'Finalizado',
       );
       disenosSupabase = disenosSupabase.map((item) =>
         item.id_diseno === resultado.id_diseno
-          ? { ...item, estado_diseno: resultado.estado_diseno }
+          ? {
+              ...item,
+              estado_diseno: resultado.estado_diseno,
+              actualizado_en: resultado.actualizado_en,
+            }
           : item,
       );
       if (detalleDiseno?.id_diseno === resultado.id_diseno) {
-        detalleDiseno = { ...detalleDiseno, estado_diseno: resultado.estado_diseno };
+        detalleDiseno = {
+          ...detalleDiseno,
+          estado_diseno: resultado.estado_diseno,
+          actualizado_en: resultado.actualizado_en,
+        };
       }
-      estadoObjetivoDiseno[resultado.id_diseno] = resultado.estado_diseno;
       mensajeActualizacionEstado = `Estado actualizado a ${resultado.estado_diseno}.`;
       requiereRecargaDisenos = false;
     } catch (error) {
@@ -368,16 +541,31 @@
     if (nuevoUserId === userIdAnterior) return;
 
     if (nuevoUserId) {
-      void cargarDisenosSupabase(nuevoUserId);
+      disenosSupabase = [];
+      disenoSupabaseSeleccionado = null;
+      enviosClienteSupabase = [];
+      enviosBarberiaSupabase = [];
+      errorEnviosSupabase = '';
+      void cargarPerfilUsuario(nuevoUserId);
     } else {
       disenosSupabase = [];
-      estadoObjetivoDiseno = {};
+      disenoSupabaseSeleccionado = null;
       cargandoDisenosSupabase = false;
       errorDisenosSupabase = '';
       detalleDiseno = null;
       idDisenoSeleccionado = null;
       errorDetalle = '';
       cargandoDetalle = false;
+      enviosClienteSupabase = [];
+      enviosBarberiaSupabase = [];
+      cargandoEnviosSupabase = false;
+      errorEnviosSupabase = '';
+      sesionCorteIdeal.nombre = '';
+      sesionCorteIdeal.idCliente = null;
+      sesionCorteIdeal.idBarberia = null;
+      sesionCorteIdeal.rol = null;
+      sesionCorteIdeal.cargandoPerfil = false;
+      sesionCorteIdeal.errorPerfil = '';
     }
   }
 
@@ -478,6 +666,87 @@
     }
   }
 
+  async function crearCuenta(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    procesandoAutenticacion = true;
+    mensajeAutenticacion = '';
+    errorAutenticacion = false;
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: correoRegistro.trim(),
+        password: contrasenaRegistro,
+        options: {
+          data: { nombre: nombreRegistro.trim() },
+          emailRedirectTo: new URL('/', window.location.origin).toString(),
+        },
+      });
+      if (error) throw error;
+
+      contrasenaRegistro = '';
+      if (data.session) {
+        actualizarSesion(data.session);
+        mensajeAutenticacion = 'Cuenta creada correctamente.';
+      } else {
+        mensajeAutenticacion =
+          'Solicitud de registro enviada. Revisa tu correo y confirma la cuenta si Supabase lo solicita.';
+      }
+    } catch (error) {
+      errorAutenticacion = true;
+      mensajeAutenticacion = error instanceof Error
+        ? explicarErrorAutenticacion(error)
+        : 'No se pudo crear la cuenta. Revisa los datos e inténtalo nuevamente.';
+    } finally {
+      procesandoAutenticacion = false;
+    }
+  }
+
+  async function recuperarContrasena(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    procesandoAutenticacion = true;
+    mensajeAutenticacion = '';
+    errorAutenticacion = false;
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        correoRecuperacion.trim(),
+        { redirectTo: new URL('/', window.location.origin).toString() },
+      );
+      if (error) throw error;
+      mensajeAutenticacion =
+        'Si el correo está registrado y la recuperación está habilitada, recibirás instrucciones.';
+    } catch (error) {
+      errorAutenticacion = true;
+      mensajeAutenticacion = error instanceof Error
+        ? `No se pudo solicitar la recuperación: ${error.message}`
+        : 'No se pudo solicitar la recuperación de contraseña.';
+    } finally {
+      procesandoAutenticacion = false;
+    }
+  }
+
+  async function actualizarContrasena(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    procesandoAutenticacion = true;
+    mensajeAutenticacion = '';
+    errorAutenticacion = false;
+
+    try {
+      const { error } = await supabase.auth.updateUser({ password: contrasenaNueva });
+      if (error) throw error;
+      contrasenaNueva = '';
+      modoRecuperacion = false;
+      mensajeAutenticacion = 'Contraseña actualizada correctamente.';
+    } catch (error) {
+      errorAutenticacion = true;
+      mensajeAutenticacion = error instanceof Error
+        ? `No se pudo actualizar la contraseña: ${error.message}`
+        : 'No se pudo actualizar la contraseña.';
+    } finally {
+      procesandoAutenticacion = false;
+    }
+  }
+
   async function cerrarSesion(): Promise<void> {
     procesandoAutenticacion = true;
     mensajeAutenticacion = '';
@@ -512,9 +781,12 @@
     window.addEventListener('hashchange', actualizarRuta);
 
     void cargarEstilosSupabase();
+    void cargarBarberiasSupabase();
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       queueMicrotask(() => {
         if (event === 'INITIAL_SESSION') return;
+        if (event === 'PASSWORD_RECOVERY') modoRecuperacion = true;
+        if (event === 'SIGNED_OUT') modoRecuperacion = false;
         actualizarSesion(session);
       });
     });
@@ -615,13 +887,23 @@
 
   function seleccionarParaEditar(diseño: DiseñoCorte): void {
     if (diseño.estado !== 'Finalizado') {
+      disenoSupabaseSeleccionado = null;
       diseñoSeleccionado = diseño;
+      document.getElementById('formulario')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  function seleccionarDisenoSupabase(diseno: DisenoCorteSupabase): void {
+    if (sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno !== 'Finalizado') {
+      diseñoSeleccionado = null;
+      disenoSupabaseSeleccionado = diseno;
       document.getElementById('formulario')?.scrollIntoView({ behavior: 'smooth' });
     }
   }
 
   function crearNuevoDiseño(): void {
     diseñoSeleccionado = null;
+    disenoSupabaseSeleccionado = null;
     versionFormulario += 1;
   }
 
@@ -691,6 +973,75 @@
     }
   }
 
+  async function confirmarEnvioRemoto(): Promise<void> {
+    if (procesandoEnvioRemoto) return;
+    envioRemotoError = false;
+    envioRemotoMensaje = '';
+
+    if (sesionCorteIdeal.rol !== 'cliente') {
+      envioRemotoError = true;
+      envioRemotoMensaje = 'Inicia sesión con una cuenta cliente para enviar un diseño.';
+      return;
+    }
+
+    const diseno = disenosSupabase.find(
+      (item) => item.id_diseno === disenoRemotoParaEnviar,
+    );
+    if (!diseno || diseno.estado_diseno !== 'Finalizado') {
+      envioRemotoError = true;
+      envioRemotoMensaje = 'Selecciona un diseño de Supabase que esté Finalizado.';
+      return;
+    }
+    if (!barberiasSupabase.some(
+      (barberia) => barberia.id_barberia === barberiaRemotaSeleccionada,
+    )) {
+      envioRemotoError = true;
+      envioRemotoMensaje = 'Selecciona una barbería disponible en el catálogo remoto.';
+      return;
+    }
+
+    procesandoEnvioRemoto = true;
+    try {
+      const envio = await enviarDisenoABarberia(
+        diseno.id_diseno,
+        barberiaRemotaSeleccionada,
+      );
+      enviosClienteSupabase = await obtenerEnviosCliente();
+      envioRemotoMensaje = envio.estado_envio === 'Recibido'
+        ? 'Diseño enviado a la barbería. La solicitud está pendiente de respuesta.'
+        : `El envío ya existía y conserva el estado ${envio.estado_envio}.`;
+    } catch (error) {
+      envioRemotoError = true;
+      envioRemotoMensaje = error instanceof Error
+        ? `No se pudo enviar el diseño: ${error.message}`
+        : 'No se pudo enviar el diseño a la barbería.';
+    } finally {
+      procesandoEnvioRemoto = false;
+    }
+  }
+
+  async function responderEnvioRemoto(
+    envio: EnvioBarberia,
+    decision: Extract<EstadoEnvio, 'Aceptado' | 'Rechazado'>,
+  ): Promise<void> {
+    if (envioEnProceso) return;
+    envioEnProceso = envio.id_envio;
+    errorEnviosSupabase = '';
+
+    try {
+      await responderEnvioBarberia(envio.id_envio, decision);
+      if (sesionCorteIdeal.userId) {
+        enviosBarberiaSupabase = await obtenerEnviosBarberia();
+      }
+    } catch (error) {
+      errorEnviosSupabase = error instanceof Error
+        ? `No se pudo responder el envío: ${error.message}`
+        : 'No se pudo responder el envío.';
+    } finally {
+      envioEnProceso = null;
+    }
+  }
+
   function claseEstado(estado: EstadoDiseño): string {
     if (estado === 'Finalizado') return 'estado-finalizado';
     if (estado === 'Personalizado') return 'estado-personalizado';
@@ -731,6 +1082,9 @@
 
     <Formulario
       diseñoSeleccionado={diseñoSeleccionado}
+      disenoSupabaseSeleccionado={disenoSupabaseSeleccionado}
+      nombreClienteAutenticado={sesionCorteIdeal.nombre}
+      puedeGuardarSupabase={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil}
       versionFormulario={versionFormulario}
       estilosBaseDisponibles={estilosBaseDisponibles}
       cargandoEstilos={cargandoEstilos}
@@ -740,12 +1094,38 @@
     />
 
     <section id="acceso" class="tarjeta formulario-diseno" aria-labelledby="titulo-acceso">
-      <p class="etiqueta">CUENTA DE CLIENTE</p>
-      <h2 id="titulo-acceso">{sesionCorteIdeal.autenticada ? 'Sesión activa' : 'Iniciar sesión'}</h2>
+      <p class="etiqueta">CUENTA</p>
+      <h2 id="titulo-acceso">{sesionCorteIdeal.autenticada ? 'Sesión activa' : 'Acceso de cliente o barbería'}</h2>
       {#if sesionCorteIdeal.cargando}
         <p role="status">Comprobando sesión...</p>
       {:else if sesionCorteIdeal.autenticada}
         <p>Sesión iniciada como {sesionCorteIdeal.correo}.</p>
+        {#if modoRecuperacion}
+          <h3>Establecer nueva contraseña</h3>
+          <form onsubmit={actualizarContrasena}>
+            <div class="campo-formulario">
+              <label for="contrasena-nueva">Nueva contraseña</label>
+              <input
+                id="contrasena-nueva"
+                name="new-password"
+                type="password"
+                autocomplete="new-password"
+                required
+                bind:value={contrasenaNueva}
+              />
+            </div>
+            <button type="submit" disabled={procesandoAutenticacion}>
+              {procesandoAutenticacion ? 'Actualizando...' : 'Actualizar contraseña'}
+            </button>
+          </form>
+        {/if}
+        {#if sesionCorteIdeal.cargandoPerfil}
+          <p role="status">Comprobando perfil y permisos...</p>
+        {:else if sesionCorteIdeal.errorPerfil}
+          <p class="mensaje-error" role="alert">{sesionCorteIdeal.errorPerfil}</p>
+        {:else}
+          <p>Perfil: {sesionCorteIdeal.nombre} ({sesionCorteIdeal.rol}).</p>
+        {/if}
         <button
           class="accion-seleccion"
           type="button"
@@ -755,6 +1135,7 @@
           {procesandoAutenticacion ? 'Cerrando sesión...' : 'Cerrar sesión'}
         </button>
       {:else}
+        <h3>Iniciar sesión</h3>
         <form onsubmit={iniciarSesion}>
           <div class="campo-formulario">
             <label for="correo-acceso">Correo electrónico</label>
@@ -782,6 +1163,37 @@
             {procesandoAutenticacion ? 'Iniciando sesión...' : 'Iniciar sesión'}
           </button>
         </form>
+
+        <h3>Crear cuenta de cliente</h3>
+        <p>Las cuentas de barbería se asignan por administración; el registro no concede ese rol.</p>
+        <form onsubmit={crearCuenta}>
+          <div class="campo-formulario">
+            <label for="nombre-registro">Nombre</label>
+            <input id="nombre-registro" name="name" autocomplete="name" required bind:value={nombreRegistro} />
+          </div>
+          <div class="campo-formulario">
+            <label for="correo-registro">Correo electrónico</label>
+            <input id="correo-registro" name="email" type="email" autocomplete="email" required bind:value={correoRegistro} />
+          </div>
+          <div class="campo-formulario">
+            <label for="contrasena-registro">Contraseña</label>
+            <input id="contrasena-registro" name="new-password" type="password" autocomplete="new-password" required bind:value={contrasenaRegistro} />
+          </div>
+          <button type="submit" disabled={procesandoAutenticacion}>
+            {procesandoAutenticacion ? 'Creando cuenta...' : 'Crear cuenta'}
+          </button>
+        </form>
+
+        <h3>Recuperar contraseña</h3>
+        <form onsubmit={recuperarContrasena}>
+          <div class="campo-formulario">
+            <label for="correo-recuperacion">Correo electrónico</label>
+            <input id="correo-recuperacion" name="email" type="email" autocomplete="email" required bind:value={correoRecuperacion} />
+          </div>
+          <button type="submit" disabled={procesandoAutenticacion}>
+            {procesandoAutenticacion ? 'Enviando...' : 'Solicitar recuperación'}
+          </button>
+        </form>
       {/if}
       {#if mensajeAutenticacion}
         <p class={errorAutenticacion ? 'mensaje-error' : ''} role={errorAutenticacion ? 'alert' : 'status'}>
@@ -795,7 +1207,9 @@
         <div class="cabecera-seccion">
           <div>
             <p class="etiqueta">DATOS AUTORIZADOS POR SUPABASE</p>
-            <h2 id="titulo-disenos-supabase">Diseños de Supabase</h2>
+            <h2 id="titulo-disenos-supabase">
+              {sesionCorteIdeal.rol === 'barberia' ? 'Diseños enviados a la barbería' : 'Diseños de Supabase'}
+            </h2>
           </div>
         </div>
 
@@ -857,40 +1271,28 @@
                     <td data-label="Diseño">{diseno.nombre_diseno}</td>
                     <td data-label="Estado">
                       <span class={`estado ${claseEstado(diseno.estado_diseno)}`}>{diseno.estado_diseno}</span>
-                      <div class="campo-formulario">
-                        <label for={`estado-diseno-${diseno.id_diseno}`}>
-                          Cambiar estado de {diseno.nombre_diseno}
-                        </label>
-                        <select
-                          id={`estado-diseno-${diseno.id_diseno}`}
-                          value={estadoDestinoDiseno(diseno.id_diseno, diseno.estado_diseno)}
-                          disabled={actualizandoEstadoDisenoId !== null}
-                          onchange={(event) => seleccionarEstadoDiseno(diseno.id_diseno, event.currentTarget.value)}
-                        >
-                          <option value="Borrador">Borrador</option>
-                          <option value="Personalizado">Personalizado</option>
-                          <option value="Finalizado" disabled={!puedeFinalizarDiseno(diseno)}>Finalizado</option>
-                        </select>
-                        {#if !puedeFinalizarDiseno(diseno)}
-                          <small>Completa las características obligatorias para habilitar «Finalizado».</small>
-                        {/if}
-                        <button
-                          class="accion-seleccion"
-                          type="button"
-                          disabled={
-                            actualizandoEstadoDisenoId !== null ||
-                            estadoDestinoDiseno(diseno.id_diseno, diseno.estado_diseno) === diseno.estado_diseno
-                          }
-                          onclick={() => actualizarEstadoDiseno(diseno)}
-                        >
-                          {actualizandoEstadoDisenoId === diseno.id_diseno
-                            ? 'Actualizando...'
-                            : 'Actualizar estado'}
-                        </button>
-                      </div>
                     </td>
                     <td data-label="Creado">{new Date(diseno.creado_en).toLocaleString()}</td>
                     <td data-label="Acción">
+                      {#if sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno !== 'Finalizado'}
+                        <button
+                          class="accion-seleccion"
+                          type="button"
+                          onclick={() => seleccionarDisenoSupabase(diseno)}
+                        >
+                          Editar
+                        </button>
+                      {/if}
+                      {#if sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno === 'Personalizado'}
+                        <button
+                          class="accion-seleccion"
+                          type="button"
+                          disabled={actualizandoEstadoDisenoId !== null || !puedeFinalizarDiseno(diseno)}
+                          onclick={() => finalizarDisenoSupabase(diseno)}
+                        >
+                          {actualizandoEstadoDisenoId === diseno.id_diseno ? 'Finalizando...' : 'Finalizar diseño'}
+                        </button>
+                      {/if}
                       <button
                         class="accion-seleccion"
                         type="button"
@@ -940,14 +1342,57 @@
     <section id="barberias" class="tarjeta" aria-labelledby="titulo-barberias">
       <div class="cabecera-seccion">
         <div>
-          <p class="etiqueta">BARBERÍAS REGISTRADAS</p>
-          <h2 id="titulo-barberias">Selecciona una barbería</h2>
+          <p class="etiqueta">BARBERÍAS</p>
+          <h2 id="titulo-barberias">Barberías disponibles</h2>
         </div>
-        <span class="estado-diseño">{barberiasRegistradas.length} barberías</span>
+        <span class="estado-diseño">{barberiasSupabase.length} barberías</span>
       </div>
+      {#if errorBarberiasSupabase}
+        <p class="mensaje-error" role="alert">{errorBarberiasSupabase}</p>
+      {:else if barberiasSupabase.length === 0}
+        <p role="status">No hay barberías remotas disponibles para seleccionar.</p>
+      {:else}
+        <div class="tabla-scroll">
+          <table>
+            <caption>Barberías leídas del catálogo de Supabase</caption>
+            <thead>
+              <tr>
+                <th scope="col">Barbería</th>
+                <th scope="col">Ubicación</th>
+                <th scope="col">Descripción</th>
+                <th scope="col">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each barberiasSupabase as barberia (barberia.id_barberia)}
+                <tr>
+                  <td data-label="Barbería">{barberia.nombre}</td>
+                  <td data-label="Ubicación">{barberia.ubicacion}</td>
+                  <td data-label="Descripción">{barberia.descripcion}</td>
+                  <td data-label="Acción">
+                    <button
+                      class="accion-seleccion"
+                      type="button"
+                      aria-pressed={barberiaRemotaSeleccionada === barberia.id_barberia}
+                      onclick={() => {
+                        barberiaRemotaSeleccionada = barberia.id_barberia;
+                        mensajeBarberia = `Barbería seleccionada: ${barberia.nombre}.`;
+                      }}
+                    >
+                      {barberiaRemotaSeleccionada === barberia.id_barberia ? 'Seleccionada' : 'Seleccionar'}
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
       {#if mensajeBarberia}
         <p role="status">{mensajeBarberia}</p>
       {/if}
+      <h3>Catálogo local del flujo de demostración existente</h3>
+      <p>Estos registros solo permiten probar el flujo local en este navegador; no son barberías conectadas a Supabase.</p>
       <div class="tabla-scroll">
         <table>
           <caption>Barberías disponibles para compartir un diseño</caption>
@@ -990,6 +1435,66 @@
         </div>
       </div>
 
+      {#if sesionCorteIdeal.rol === 'cliente'}
+        <h3>Enviar diseño de Supabase a una barbería</h3>
+        <div class="campo-formulario">
+          <label for="diseno-remoto-para-enviar">Diseño finalizado de tu cuenta</label>
+          <select id="diseno-remoto-para-enviar" bind:value={disenoRemotoParaEnviar}>
+            <option value="">Selecciona un diseño finalizado</option>
+            {#each disenosSupabase.filter((diseno) => diseno.estado_diseno === 'Finalizado') as diseno (diseno.id_diseno)}
+              <option value={diseno.id_diseno}>{diseno.nombre_diseno}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="campo-formulario">
+          <label for="barberia-remota-para-envio">Barbería registrada en Supabase</label>
+          <select id="barberia-remota-para-envio" bind:value={barberiaRemotaSeleccionada}>
+            <option value="">Selecciona una barbería</option>
+            {#each barberiasSupabase as barberia (barberia.id_barberia)}
+              <option value={barberia.id_barberia}>{barberia.nombre} — {barberia.ubicacion}</option>
+            {/each}
+          </select>
+        </div>
+        <button
+          class="accion-seleccion"
+          type="button"
+          disabled={procesandoEnvioRemoto}
+          onclick={confirmarEnvioRemoto}
+        >
+          {procesandoEnvioRemoto ? 'Enviando...' : 'Enviar a barbería'}
+        </button>
+        {#if envioRemotoMensaje}
+          <p class={envioRemotoError ? 'mensaje-error' : ''} role={envioRemotoError ? 'alert' : 'status'}>
+            {envioRemotoMensaje}
+          </p>
+        {/if}
+        <h3>Estado de tus envíos remotos</h3>
+        {#if cargandoEnviosSupabase}
+          <p role="status">Cargando envíos desde Supabase...</p>
+        {:else if errorEnviosSupabase}
+          <p class="mensaje-error" role="alert">{errorEnviosSupabase}</p>
+        {:else if enviosClienteSupabase.length === 0}
+          <p role="status">Todavía no hay envíos remotos asociados a tu cuenta.</p>
+        {:else}
+          {#each enviosClienteSupabase as envio (envio.id_envio)}
+            {@const disenoEnviado = disenosSupabase.find((diseno) => diseno.id_diseno === envio.id_diseno)}
+            {@const barberiaEnviada = barberiasSupabase.find((barberia) => barberia.id_barberia === envio.id_barberia)}
+            <article class="tarjeta" aria-labelledby={`envio-remoto-${envio.id_envio}`}>
+              <h4 id={`envio-remoto-${envio.id_envio}`}>{disenoEnviado?.nombre_diseno ?? 'Diseño enviado'}</h4>
+              <p><strong>Barbería:</strong> {barberiaEnviada?.nombre ?? 'No disponible'}</p>
+              <p><strong>Estado del envío:</strong> {envio.estado_envio}</p>
+              <p><strong>Respuesta:</strong> {envio.respuesta ?? 'Pendiente de respuesta'}</p>
+              {#if envio.costo_servicio !== null}
+                <p><strong>Costo del servicio:</strong> ${envio.costo_servicio.toFixed(2)} USD</p>
+              {/if}
+              <p><strong>Estado del pago:</strong> {envio.estado_pago}</p>
+            </article>
+          {/each}
+        {/if}
+      {/if}
+
+      <h3>Envío local de demostración</h3>
+      <p>Este flujo heredado conserva los registros solo en este navegador; no se envían a una barbería por Internet.</p>
       <div class="campo-formulario">
         <label for="diseno-para-enviar">Diseño finalizado</label>
         <select id="diseno-para-enviar" bind:value={diseñoParaEnviarId}>
@@ -1043,6 +1548,65 @@
           <h2 id="titulo-panel-barberia">Panel de barbería</h2>
         </div>
       </div>
+      {#if sesionCorteIdeal.rol === 'barberia'}
+        <h3>Solicitudes reales de esta barbería</h3>
+        {#if errorEnviosSupabase}
+          <p class="mensaje-error" role="alert">{errorEnviosSupabase}</p>
+        {:else if cargandoEnviosSupabase}
+          <p role="status">Cargando solicitudes desde Supabase...</p>
+        {:else if enviosBarberiaSupabase.length === 0}
+          <p role="status">Esta barbería todavía no tiene solicitudes remotas.</p>
+        {:else}
+          {#each enviosBarberiaSupabase as envio (envio.id_envio)}
+            {@const diseno = envio.disenos_corte}
+            {@const estilo = estilosBaseDisponibles.find((item) => item.id_estilo === diseno?.id_estilo)}
+            <article class="tarjeta" aria-labelledby={`solicitud-remota-${envio.id_envio}`}>
+              <div class="cabecera-seccion">
+                <div>
+                  <p class="etiqueta">SOLICITUD REMOTA</p>
+                  <h3 id={`solicitud-remota-${envio.id_envio}`}>{diseno?.nombre_diseno ?? 'Diseño enviado'}</h3>
+                </div>
+                <span class="estado estado-personalizado">{envio.estado_envio}</span>
+              </div>
+              <p><strong>Cliente:</strong> {diseno?.clientes?.nombre ?? 'No disponible'}</p>
+              <p><strong>Estilo base:</strong> {estilo?.nombre ?? 'Sin estilo relacionado'}</p>
+              <p><strong>Degradado:</strong> {diseno?.tipo_degradado ?? 'No especificado'}</p>
+              <p><strong>Longitud superior:</strong> {diseno?.longitud_superior ?? 'No especificada'}</p>
+              <p><strong>Textura:</strong> {diseno?.textura ?? 'No especificada'}</p>
+              <p><strong>Diseño lateral:</strong> {diseno?.diseno_lateral ?? 'No especificado'}</p>
+              <p><strong>Terminación de nuca:</strong> {diseno?.terminacion_nuca ?? 'No especificada'}</p>
+              <p><strong>Estilo de barba:</strong> {diseno?.estilo_barba ?? 'No especificado'}</p>
+              <p><strong>Observaciones:</strong> {diseno?.observaciones ?? 'Sin observaciones'}</p>
+              <p><strong>Recibido:</strong> {new Date(envio.fecha_envio).toLocaleString()}</p>
+              {#if envio.costo_servicio !== null}
+                <p><strong>Costo configurado:</strong> ${envio.costo_servicio.toFixed(2)} USD</p>
+              {/if}
+              {#if envio.estado_envio === 'Recibido'}
+                <button
+                  class="accion-seleccion"
+                  type="button"
+                  disabled={envioEnProceso !== null}
+                  onclick={() => responderEnvioRemoto(envio, 'Aceptado')}
+                >
+                  {envioEnProceso === envio.id_envio ? 'Procesando...' : 'Aceptar solicitud'}
+                </button>
+                <button
+                  class="accion-seleccion"
+                  type="button"
+                  disabled={envioEnProceso !== null}
+                  onclick={() => responderEnvioRemoto(envio, 'Rechazado')}
+                >
+                  Rechazar solicitud
+                </button>
+              {:else}
+                <p><strong>Respuesta:</strong> {envio.respuesta ?? 'Sin respuesta registrada'}</p>
+              {/if}
+            </article>
+          {/each}
+        {/if}
+      {/if}
+      <h3>Panel local de demostración heredado</h3>
+      <p>Los siguientes envíos se guardan en este navegador y no son solicitudes reales de barberías.</p>
       <div class="campo-formulario">
         <label for="barberia-panel">Barbería destinataria</label>
         <select id="barberia-panel" bind:value={barberiaPanelId}>

@@ -10,6 +10,8 @@ export type EstadoEnvio =
   | 'Aceptado'
   | 'Rechazado';
 
+export type EstadoPago = 'Pendiente' | 'Pagado';
+
 export type EstadoTicket = string;
 
 export type Json =
@@ -57,7 +59,6 @@ export interface DisenoCorte {
 
 export interface Barberia {
   id_barberia: string;
-  usuario_id: string | null;
   nombre: string;
   ubicacion: string;
   descripcion: string;
@@ -71,4 +72,6 @@ export interface EnvioDiseno {
   estado_envio: EstadoEnvio;
   respuesta: string | null;
   copia_diseno: Json;
+  costo_servicio: number | null;
+  estado_pago: EstadoPago;
 }

@@ -57,13 +57,13 @@ Se utilizó asistencia de inteligencia artificial para organizar y revisar la do
 
 **Regla de conflicto:** el servidor aceptará una actualización únicamente si sigue perteneciendo al mismo cliente, permanece en estado editable (`Borrador` o `Personalizado`) y conserva la versión que originó la operación offline. La comprobación y escritura deben ser atómicas. Si la precondición falla, no sobrescribir el servidor: conservar el conflicto, mostrar la versión remota y permitir al cliente reaplicar manualmente sus cambios si el estado continúa editable. Un diseño finalizado no se reabre. La barbería no modifica diseños de clientes y sus decisiones sobre envíos requieren conexión.
 
-**Estado:** decisión de diseño, pendiente de implementación. `actualizado_en` existe en el modelo, pero falta definir y construir la actualización atómica, deduplicación remota y referencia a la función que la implemente. No se declara que la sincronización exista.
+**Estado:** la operación offline y su cola IndexedDB siguen pendientes. Para las escrituras remotas online ya se compara `actualizado_en` más el estado leído antes del UPDATE; el servidor debe aplicar la migración `docs/hito3/migraciones/001_roles_diseno_envios.sql` para que el trigger actualice esa versión. No se declara que exista sincronización offline.
 
 ### Pago exclusivamente online
 
 **Decisión:** el pago será exclusivamente una simulación online, habilitada para un envío aceptado cuyo costo sea mayor que cero. `Pagado` será estado de pago separado de los estados de envío; solo el resultado exitoso validado podrá establecerlo, nunca una selección manual. No se aceptarán tarjetas reales ni se almacenarán PAN, vencimiento o código de seguridad.
 
-**Estado:** el esquema vigente no tiene costo ni estado de pago; no se ejecutará SQL remoto en esta preparación. Persistencia y verificación server-side quedan pendientes.
+**Estado:** el esquema documentado conserva la línea base anterior. La migración Hito 3 propone costo nullable y `estado_pago`, pero no se ha ejecutado. El módulo y la validación server-side del resultado simulado quedan pendientes; no habrá transición manual a `Pagado`.
 
 ### Lit y aplicación de pago independiente
 
@@ -76,6 +76,18 @@ Se utilizó asistencia de inteligencia artificial para organizar y revisar la do
 **Decisión:** integrar Gemini mediante una Supabase Edge Function. La clave se mantendrá en secretos del servidor, nunca en el bundle del cliente. El asistente orientará la personalización y no alterará datos de negocio sin confirmación explícita.
 
 **Estado:** decisión de arquitectura; función, contrato, límites, controles de privacidad y pruebas pendientes.
+
+### Roles, perfiles y permisos
+
+**Decisión:** las cuentas registradas reciben un perfil de cliente mediante trigger de Auth. El rol de barbería no se toma de metadatos modificables por el usuario: una persona administradora asocia el usuario Auth con una barbería. La aplicación obtiene el perfil propio por funciones RPC protegidas y falla de forma cerrada si detecta perfiles de cliente y barbería simultáneos o ninguno.
+
+**Estado:** el cliente implementa los formularios y las consultas previstas. La migración incremental define trigger, RPC, privilegios y RLS, pero no se ha aplicado; una administración debe asignar cada cuenta de barbería, separar su `usuario_id` del perfil cliente creado automáticamente y verificar el único rol antes de iniciar las pruebas.
+
+### Diseños y envíos remotos
+
+**Decisión:** los diseños remotos se guardan y actualizan con precondición de versión, y solo recorren `Borrador → Personalizado → Finalizado`. Un diseño finalizado es inmutable. El envío exige diseño finalizado y se deduplica por diseño/barbería; la barbería solo puede responder una solicitud `Recibido` mediante RPC autorizada.
+
+**Estado:** los formularios, consultas y llamadas RPC del cliente están implementados. Su validación depende de aplicar la migración y probar con cuentas de cliente/barbería asignadas. Los datos locales del taller siguen separados y no se importan automáticamente.
 
 ### Decisiones aún abiertas
 
