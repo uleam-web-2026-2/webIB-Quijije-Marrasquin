@@ -57,7 +57,9 @@ Se utilizó asistencia de inteligencia artificial para organizar y revisar la do
 
 **Regla de conflicto:** el servidor aceptará una actualización únicamente si sigue perteneciendo al mismo cliente, permanece en estado editable (`Borrador` o `Personalizado`) y conserva la versión que originó la operación offline. La comprobación y escritura deben ser atómicas. Si la precondición falla, no sobrescribir el servidor: conservar el conflicto, mostrar la versión remota y permitir al cliente reaplicar manualmente sus cambios si el estado continúa editable. Un diseño finalizado no se reabre. La barbería no modifica diseños de clientes y sus decisiones sobre envíos requieren conexión.
 
-**Estado:** la operación offline y su cola IndexedDB siguen pendientes. Para las escrituras remotas online ya se compara `actualizado_en` más el estado leído antes del UPDATE; el servidor debe aplicar la migración `docs/hito3/migraciones/001_roles_diseno_envios.sql` para que el trigger actualice esa versión. No se declara que exista sincronización offline.
+**Estado:** IndexedDB, los borradores por cuenta y la cola persistente están implementados en el cliente. Cada operación conserva un UUID estable, el usuario propietario, el diseño, la versión esperada, los intentos y el estado. La interfaz mantiene separadas la copia local y la confirmación remota. La cola valida la sesión con Supabase, procesa únicamente la partición del usuario, limita los reintentos y conserva el payload tras el primer intento para que la idempotencia no pueda reutilizarse con datos distintos.
+
+La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la RPC idempotente y la precondición atómica de versión. Las migraciones 001 y 002 no se han aplicado en Supabase; por ello, el procesamiento remoto, los casos de conflicto con datos reales y la verificación de una respuesta perdida quedan pendientes de despliegue y prueba. La migración de `localStorage` es idempotente y verifica la lectura completa antes de considerar finalizada la copia; nunca borra el origen.
 
 ### Pago exclusivamente online
 

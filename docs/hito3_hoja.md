@@ -35,7 +35,7 @@ No usar una dirección local como URL de entrega. Antes de publicar, definir el 
 | Barberías | Consulta el catálogo real de Supabase con acceso solo a sus columnas públicas; conserva también el catálogo local heredado. | `obtenerBarberiasDisponibles()`; `barberias`. | Código implementado; consulta real disponible tras revisar privilegios/políticas desplegadas. Los datos locales siguen siendo solo demostración. |
 | Envío | Envía un diseño remoto Finalizado a una barbería; RPC aplica propiedad, estado e idempotencia. Muestra los estados remotos del cliente. | `enviarDisenoABarberia()`, RPC `hito3_enviar_diseno_a_barberia()`, `obtenerEnviosCliente()`; `envios_diseno`. | Código implementado; depende de migración no aplicada y de prueba manual. El envío local heredado continúa almacenándose solo en el navegador. |
 | Panel de barbería | Consulta solicitudes asociadas a la barbería autenticada y permite aceptar/rechazar solo las recibidas. | `obtenerEnviosBarberia()`, RPC `hito3_responder_envio()`; `envios_diseno`, `disenos_corte`, `clientes`. | Código implementado; depende de migración, perfil administrativo único y prueba real. La demostración local previa se conserva separada. |
-| Guardar/actualizar sin conexión | Encolar un cambio de diseño, indicar `Pendiente` y sincronizar al volver la red. | IndexedDB, sincronización e idempotencia aún no implementadas. | Pendiente. Ver §4. |
+| Guardar/actualizar sin conexión | Guardar localmente un borrador de diseño del cliente; la operación pendiente se sincroniza al recuperar conexión y al iniciar sesión. | IndexedDB `corte-ideal-offline`, almacenes `disenos`, `borradores`, `operaciones`, `metadatos`; RPC futura `hito3_sincronizar_diseno()`. | Persistencia local y cola implementadas. La RPC requiere aplicar 001 y 002 antes de confirmar sincronización remota. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Pago | Pagar solo un envío aceptado y de costo mayor que cero. | Microfrontend Lit `modulo-pago`. | Pendiente. Ver §5. |
 | Asistente | Ayuda para describir o personalizar un corte. | Gemini a través de Supabase Edge Function. | Pendiente. Ver §6. |
 
@@ -76,20 +76,24 @@ Esta tabla expresa el diseño propuesto por `001_roles_diseno_envios.sql`. No su
 
 ### Declaración
 
-La operación offline elegida es **guardar o actualizar un diseño de corte propio mientras se pierde temporalmente la conexión**. Así el cliente puede continuar describiendo su corte sin depender de una conexión permanente. La experiencia actual solo guarda diseños locales en `localStorage`; la cola durable y la sincronización descritas aquí son un objetivo futuro, no una capacidad implementada.
+La operación offline es **guardar o actualizar un diseño de corte del cliente sin conexión** para que pueda continuar personalizándolo si pierde temporalmente Internet. El cliente mantiene su edición en IndexedDB y muestra `Pendiente`; esto significa guardado local, no confirmación de Supabase.
 
-### Comportamiento futuro requerido
+### Implementación y regla
 
-1. Solo un cliente autenticado con identidad de Supabase validada puede crear una operación pendiente de un diseño suyo. No se encolan cambios anónimos ni acciones de barbería.
-2. Guardar la operación en IndexedDB, particionada por `user_id`, con un identificador de operación único, el diseño y la versión/precondición observada. Debe sobrevivir recargas y cierre/reapertura del navegador.
-3. La interfaz informa mediante texto visible y anunciable que la operación está `Pendiente`; no depende únicamente de color.
-4. Al recuperar conectividad, y también al iniciar la aplicación, la sincronización procesa automáticamente solo la partición de la sesión autenticada correspondiente. Los reintentos usan el mismo identificador para evitar duplicados.
-5. El servidor es fuente de verdad: aplicar el cambio solo si la fila sigue siendo del mismo cliente, sigue en un estado editable (`Borrador` o `Personalizado`) y conserva la versión que vio el cliente offline. La escritura online ya compara `actualizado_en` junto con el estado e identificador en una única petición condicional; el trigger SQL de Hito 3 actualiza la versión. La cola offline, su RPC atómico e idempotencia de sincronización aún no están implementados.
-6. Si la precondición falla, conservar la operación como conflicto pendiente, no sobrescribir la versión remota y mostrar el conflicto. El cliente compara la copia local con el último diseño remoto; si el diseño aún se puede editar, reaplica manualmente los cambios deseados sobre esa versión y crea una operación nueva con la nueva precondición. Si el diseño remoto ya está `Finalizado`, no se reabre ni se aplica el cambio.
-7. El rol de barbería no modifica diseños del cliente. Sus futuras decisiones sobre envíos se realizan online y por separado de esta cola.
-8. No se realizan ni encolan pagos sin conexión. El pago simulado exige conexión y un envío aceptado.
+1. Los estilos públicos se conservan en Cache Storage (estrategia S13) y en IndexedDB con la hora de actualización disponible. Los diseños heredados de `localStorage` se copian idempotentemente al almacén de dispositivo y el origen no se elimina.
+2. Los diseños, borradores y operaciones de cuenta se particionan por el UUID Auth propietario. Un perfil previamente validado permite recuperar y editar su copia local, pero no concede autorización remota. El servidor valida `auth.uid()` en cada sincronización.
+3. La cola persiste UUID de operación, propietario, tipo, diseño, datos, versión esperada, fecha, intentos, estado y marcador de primer intento. La edición de una operación ya intentada no cambia su payload ni su clave idempotente.
+4. La sincronización se inicia al recuperar conexión, al cargar el perfil cliente y desde la opción accesible de reintento. Antes de llamar RPC se valida el usuario contra Auth; además, la RPC recibe el UUID esperado del propietario y lo compara con `auth.uid()`. Los errores temporales tienen reintentos limitados y progresivos. La operación solo se retira de IndexedDB después de una respuesta válida de Supabase y de guardar la respuesta local.
+5. La regla de conflicto es compare-and-set: `002_sincronizacion_offline.sql` solo actualiza si el diseño sigue perteneciendo al cliente, no está finalizado y `actualizado_en` coincide con la versión leída. Un conflicto conserva el diseño local, recupera la versión remota sin reemplazarlo y ofrece reaplicar explícitamente el trabajo local sobre la nueva versión. Esa acción crea una operación nueva; un diseño remoto `Finalizado` no se reabre.
+6. La RPC registra el UUID y payload en la misma transacción que el cambio. Repetir una solicitud tras perder la respuesta devuelve el resultado solo si el payload coincide y la versión resultante no cambió posteriormente; de lo contrario, informa conflicto. Esto depende de aplicar la migración 002.
+7. El Service Worker mantiene Cache First para estáticos, Network First para navegación y la caché del catálogo público. No intercepta ni guarda respuestas privadas y no borra IndexedDB al actualizarse.
+8. No se encolan pagos, aceptación/rechazo de envíos ni cambios de estado sensibles. Finalizar requiere conexión; RLS y las funciones de Supabase siguen siendo la autoridad para cualquier escritura remota.
 
-El campo `actualizado_en` existe en el modelo y el cliente remoto ya lo usa como precondición para evitar sobrescrituras online. La sincronización offline, su deduplicación persistente y una RPC específica siguen pendientes; la migración con el trigger todavía no se ha aplicado.
+### Estado y limitación
+
+La capa local, los borradores por usuario, la persistencia de diseños y la cola ya están implementados. El cliente no presenta un cambio como guardado en Supabase antes de confirmación. La función remota `hito3_sincronizar_diseno()` está preparada en `docs/hito3/migraciones/002_sincronizacion_offline.sql`, pero aún no se ha ejecutado. La migración 001 también sigue pendiente, de modo que la sincronización real, la idempotencia en PostgreSQL, el conflicto entre dos sesiones y la prueba de respuesta perdida no pueden declararse validados.
+
+Antes de ejecutar cualquier migración, ejecutar primero `docs/hito3/migraciones/diagnostico_solo_lectura.sql` desde Supabase SQL Editor y revisar sus resultados. No se ha hecho ninguna modificación remota. Los resultados locales de las pruebas y sus limitaciones se registran en `docs/hito3/sincronizacion-offline.md`.
 
 ## 5. El contrato del módulo de pago
 
@@ -169,7 +173,7 @@ No hay cupón implementado, embudo conectado ni analítica externa en el estado 
 | Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Pendiente: no hay publicación o política documentada; la confirmación requiere configuración en Supabase y validación antes del despliegue. |
 | Pruebas con cinco usuarios fuera del curso | Pendiente: existe guion preliminar en [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md); no hay participantes ni resultados registrados. |
 | Cupón, embudo y analítica externa | Pendiente; el cupón se especifica como contrato futuro en §5. |
-| Operación offline con IndexedDB, sync y conflictos | Pendiente; declaración y regla en §4. La comparación de versión online ya está implementada en el cliente. |
+| Operación offline con IndexedDB, sync y conflictos | Parcial: IndexedDB, borradores por cuenta, cola, mensajes y protección de versión están implementados. La sincronización real depende de migraciones 001/002 aún no aplicadas y de pruebas con cuentas reales. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Microfrontend de pago independiente en Lit | Pendiente; contrato oficial definido en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |
 | Gemini mediante Edge Function | Pendiente; decisión documentada en §6. |

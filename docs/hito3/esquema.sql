@@ -2,7 +2,9 @@
 -- Este archivo documenta tablas, restricciones y políticas SELECT existentes;
 -- conserva la línea base de Hito 2 y no debe ejecutarse como parte de esta
 -- actualización local. El delta propuesto para Hito 3 está en
--- docs/hito3/migraciones/001_roles_diseno_envios.sql y tampoco se ha aplicado.
+-- docs/hito3/migraciones/001_roles_diseno_envios.sql; la cola idempotente se
+-- agrega incrementalmente en 002_sincronizacion_offline.sql. Ninguna migración
+-- se ha aplicado en Supabase.
 
 -- Clientes de la aplicación. usuario_id puede ser NULL para registros de demostración.
 CREATE TABLE IF NOT EXISTS public.clientes (
