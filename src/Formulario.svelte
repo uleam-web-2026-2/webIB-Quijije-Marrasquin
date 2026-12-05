@@ -13,6 +13,11 @@
     type DiseñoCorte,
   } from './lib/diseños';
   import type { DisenoCorte as DisenoCorteSupabase, EstiloBase } from './tipos';
+  import {
+    guardarBorradorOffline,
+    obtenerBorradorOffline,
+    quitarBorradorOffline,
+  } from './lib/offlineDb';
 
   const claveBorrador = 'corte-ideal-borrador-formulario-v1';
 
@@ -34,12 +39,14 @@
   interface ResultadoGuardadoSupabase {
     diseno?: DisenoCorteSupabase;
     error?: string;
+    estadoLocal?: 'pendiente';
   }
 
   let {
     diseñoSeleccionado,
     disenoSupabaseSeleccionado,
     nombreClienteAutenticado,
+    propietarioBorradorOffline,
     puedeGuardarSupabase,
     versionFormulario,
     estilosBaseDisponibles,
@@ -51,6 +58,7 @@
     diseñoSeleccionado: DiseñoCorte | null;
     disenoSupabaseSeleccionado: DisenoCorteSupabase | null;
     nombreClienteAutenticado: string;
+    propietarioBorradorOffline: string | null;
     puedeGuardarSupabase: boolean;
     versionFormulario: number;
     estilosBaseDisponibles: EstiloBase[];
@@ -82,6 +90,8 @@
   let versionBorrador = $state(0);
   let omitirPersistenciaBorrador = false;
   let ultimaVersionFormulario = 0;
+  let propietarioBorradorCargado: string | null = null;
+  let huboPropietarioAutenticado = false;
 
   function esOpcion<T extends readonly string[]>(valor: unknown, opciones: T): valor is T[number] {
     return typeof valor === 'string' && opciones.includes(valor);
@@ -123,6 +133,20 @@
     }
   }
 
+  async function limpiarBorradorPersistido(): Promise<void> {
+    try {
+      if (propietarioBorradorOffline) {
+        await quitarBorradorOffline(propietarioBorradorOffline, idEdicionSupabase);
+        await quitarBorradorOffline(propietarioBorradorOffline, null);
+      }
+      limpiarBorradorSesion();
+    } catch (error) {
+      errorBorrador = error instanceof Error
+        ? `El diseño se guardó, pero no se pudo limpiar el borrador local: ${error.message}`
+        : 'El diseño se guardó, pero no se pudo limpiar el borrador local.';
+    }
+  }
+
   onMount(() => {
     try {
       const guardado = sessionStorage.getItem(claveBorrador);
@@ -154,10 +178,32 @@
       estiloBarba: formulario.estiloBarba,
     };
     if (!borradorListo) return;
+    if (
+      propietarioBorradorOffline &&
+      propietarioBorradorCargado !== propietarioBorradorOffline
+    ) return;
     if (omitirPersistenciaBorrador) {
       omitirPersistenciaBorrador = false;
       return;
     }
+
+    if (propietarioBorradorOffline) {
+      huboPropietarioAutenticado = true;
+      const datos: CaracteristicasDiseño = { ...formulario };
+      void guardarBorradorOffline(
+        propietarioBorradorOffline,
+        idEdicionSupabase,
+        datos,
+      ).then(() => {
+        errorBorrador = '';
+      }).catch((error: unknown) => {
+        errorBorrador = error instanceof Error
+          ? `No se pudo guardar el borrador asociado a esta cuenta: ${error.message}`
+          : 'No se pudo guardar el borrador asociado a esta cuenta.';
+      });
+      return;
+    }
+    if (huboPropietarioAutenticado) return;
 
     try {
       sessionStorage.setItem(claveBorrador, JSON.stringify(borrador));
@@ -167,6 +213,42 @@
         ? `No se pudo guardar el borrador de esta pestaña: ${error.message}`
         : 'No se pudo guardar el borrador de esta pestaña.';
     }
+  });
+
+  $effect(() => {
+    const propietarioId = propietarioBorradorOffline;
+    if (!propietarioId) {
+      if (huboPropietarioAutenticado) {
+        formulario = diseñoVacio();
+        idEdicionSupabase = null;
+        idEdicion = null;
+        propietarioBorradorCargado = null;
+      }
+      return;
+    }
+    if (!borradorListo || propietarioBorradorCargado === propietarioId) return;
+    let cancelado = false;
+    huboPropietarioAutenticado = true;
+    formulario = diseñoVacio();
+    idEdicionSupabase = null;
+    idEdicion = null;
+    void obtenerBorradorOffline(propietarioId, null).then((borrador) => {
+      if (cancelado || propietarioBorradorOffline !== propietarioId) return;
+      formulario = borrador?.datos ?? diseñoVacio();
+      idEdicionSupabase = null;
+      idEdicion = null;
+      propietarioBorradorCargado = propietarioId;
+      versionBorrador += 1;
+    }).catch((error: unknown) => {
+      if (cancelado) return;
+      errorBorrador = error instanceof Error
+        ? `No se pudo restaurar el borrador de esta cuenta: ${error.message}`
+        : 'No se pudo restaurar el borrador de esta cuenta.';
+      propietarioBorradorCargado = propietarioId;
+    });
+    return () => {
+      cancelado = true;
+    };
   });
 
   $effect(() => {
@@ -360,12 +442,14 @@
       esError = false;
       intentoGuardar = false;
       intentoGuardarSupabase = false;
-      limpiarBorradorSesion();
+      await limpiarBorradorPersistido();
       mensaje = finalizar
         ? 'Diseño finalizado correctamente en Supabase.'
-        : resultado.diseno.estado_diseno === 'Borrador'
-          ? 'Borrador guardado en Supabase. Completa las características y guárdalo de nuevo para marcarlo como Personalizado.'
-          : 'Diseño guardado en Supabase correctamente.';
+        : resultado.estadoLocal === 'pendiente'
+          ? 'Diseño guardado localmente en este dispositivo. Pendiente de sincronización; Supabase aún no lo ha confirmado.'
+          : resultado.diseno.estado_diseno === 'Borrador'
+            ? 'Borrador guardado en Supabase. Completa las características y guárdalo de nuevo para marcarlo como Personalizado.'
+            : 'Diseño guardado en Supabase correctamente.';
     } catch (error) {
       mensaje = error instanceof Error
         ? `No se pudo guardar el diseño en Supabase: ${error.message}`

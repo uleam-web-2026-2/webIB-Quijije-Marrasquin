@@ -45,6 +45,25 @@
   import { supabase } from './lib/supabase';
   import { sesionCorteIdeal } from './lib/sesion.svelte';
   import Inicio from './views/Inicio.svelte';
+  import {
+    actualizarEstadoDisenoOffline,
+    actualizarOperacionOffline,
+    encolarOperacionOffline,
+    guardarDisenoRemotoEnIndexedDb,
+    guardarDisenosLocalesEnIndexedDb,
+    guardarDisenosRemotosEnIndexedDb,
+    guardarMetadatoCatalogo,
+    guardarPerfilOffline,
+    obtenerDisenosLocalesDelDispositivo,
+    obtenerDisenosRemotosDeIndexedDb,
+    obtenerMetadatoCatalogo,
+    obtenerOperacionesOffline,
+    obtenerPerfilOffline,
+    verificarMigracionDisenosLocales,
+    type DatosDisenoOffline,
+    type OperacionOffline,
+  } from './lib/offlineDb';
+  import { reintentarOperacionOffline, sincronizarOperacionesOffline } from './lib/sincronizacionOffline';
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
@@ -112,35 +131,172 @@
   ));
   let mensajeEnvio = $state('');
   let errorEnvio = $state(false);
+  let sinConexion = $state(false);
+  let sesionSinValidarOffline = $state(false);
+  let mensajeSincronizacion = $state('');
+  let errorSincronizacion = $state(false);
+  let sincronizandoOffline = $state(false);
+  let operacionesOffline = $state<OperacionOffline[]>([]);
+  let errorAlmacenamientoOffline = $state('');
+  let propietarioBorradorOffline = $state<string | null>(null);
+  let reintentoProgramado: number | null = null;
+
+  function programarReintentoAutomatico(userId: string): void {
+    if (reintentoProgramado !== null) {
+      window.clearTimeout(reintentoProgramado);
+      reintentoProgramado = null;
+    }
+    if (!navigator.onLine || sesionCorteIdeal.userId !== userId) return;
+    const siguiente = operacionesOffline
+      .filter((operacion) => operacion.estado === 'reintento' && operacion.reintentarEn)
+      .flatMap((operacion) => operacion.reintentarEn
+        ? [Date.parse(operacion.reintentarEn)]
+        : [])
+      .filter((fecha) => !Number.isNaN(fecha))
+      .sort((a, b) => a - b)[0];
+    if (siguiente === undefined) return;
+    reintentoProgramado = window.setTimeout(() => {
+      reintentoProgramado = null;
+      if (sesionCorteIdeal.userId === userId && navigator.onLine) {
+        void actualizarEstadoSincronizacion(userId);
+      }
+    }, Math.max(0, siguiente - Date.now()));
+  }
+
+  async function actualizarColaOffline(userId: string): Promise<void> {
+    try {
+      if (sesionCorteIdeal.userId !== userId) return;
+      operacionesOffline = await obtenerOperacionesOffline(userId);
+      programarReintentoAutomatico(userId);
+    } catch (error) {
+      errorAlmacenamientoOffline = error instanceof Error
+        ? `No se pudo leer la cola local: ${error.message}`
+        : 'No se pudo leer la cola local.';
+    }
+  }
+
+  async function cargarDisenosOffline(userId: string): Promise<DisenoCorteSupabase[]> {
+    const registros = await obtenerDisenosRemotosDeIndexedDb(userId);
+    return registros.flatMap((registro) =>
+      registro.diseno && esDisenoSupabase(registro.diseno)
+        ? [registro.diseno]
+        : [],
+    );
+  }
+
+  function esDisenoSupabase(valor: unknown): valor is DisenoCorteSupabase {
+    if (typeof valor !== 'object' || valor === null) return false;
+    const diseno = valor as Record<string, unknown>;
+    return typeof diseno.id_diseno === 'string' &&
+      typeof diseno.id_cliente === 'string' &&
+      (typeof diseno.id_estilo === 'string' || diseno.id_estilo === null) &&
+      typeof diseno.nombre_diseno === 'string' &&
+      (diseno.estado_diseno === 'Borrador' ||
+        diseno.estado_diseno === 'Personalizado' ||
+        diseno.estado_diseno === 'Finalizado') &&
+      typeof diseno.creado_en === 'string' &&
+      typeof diseno.actualizado_en === 'string';
+  }
+
+  function combinarDisenosOffline(
+    remotos: DisenoCorteSupabase[],
+    locales: DisenoCorteSupabase[],
+    propietarioId: string,
+  ): DisenoCorteSupabase[] {
+    const estadoLocalPorId = new Map(
+      operacionesOffline
+        .filter((operacion) => operacion.propietarioId === propietarioId)
+        .map((operacion) => [operacion.idDiseno, operacion.estado]),
+    );
+    const resultado = new Map(remotos.map((diseno) => [diseno.id_diseno, diseno]));
+    for (const diseno of locales) {
+      if (estadoLocalPorId.has(diseno.id_diseno)) {
+        resultado.set(diseno.id_diseno, diseno);
+      }
+    }
+    return [...resultado.values()].sort(
+      (a, b) => b.creado_en.localeCompare(a.creado_en),
+    );
+  }
+
+  function estadoSincronizacionDiseno(idDiseno: string): string {
+    const operacion = operacionesOffline.find(
+      (item) => item.idDiseno === idDiseno && item.estado !== 'resuelto',
+    );
+    if (!operacion) return 'Sincronizado con Supabase';
+    if (operacion.estado === 'conflicto') return 'Conflicto: copia local conservada';
+    if (operacion.estado === 'error') return `Error: ${operacion.mensajeError ?? 'requiere atención'}`;
+    return 'Pendiente de sincronización';
+  }
+
+  async function actualizarEstadoSincronizacion(userId: string): Promise<void> {
+    if (sesionCorteIdeal.userId !== userId || sesionCorteIdeal.rol !== 'cliente') return;
+    sincronizandoOffline = true;
+    errorSincronizacion = false;
+    try {
+      const resultado = await sincronizarOperacionesOffline(userId);
+      mensajeSincronizacion = resultado.mensaje;
+      sinConexion = resultado.sinConexion;
+      errorSincronizacion = resultado.requiereAutenticacion || resultado.errores > 0;
+      await actualizarColaOffline(userId);
+      if (sesionCorteIdeal.userId === userId && resultado.sincronizados > 0) {
+        await cargarDisenosSupabase(userId);
+      }
+    } catch (error) {
+      errorSincronizacion = true;
+      mensajeSincronizacion = error instanceof Error
+        ? `No se pudo procesar la cola local: ${error.message}`
+        : 'No se pudo procesar la cola local.';
+    } finally {
+      sincronizandoOffline = false;
+    }
+  }
 
   async function cargarEstilosSupabase(): Promise<void> {
     try {
       const resultado = await obtenerEstilosBase();
       if (resultado.estilos.length > 0) {
         estilosBaseDisponibles = resultado.estilos;
+        sinConexion = resultado.desdeCache;
+        const actualizadoEn = resultado.actualizadoEn ?? new Date().toISOString();
+        await guardarMetadatoCatalogo(
+          'estilos-base',
+          resultado.estilos,
+          actualizadoEn,
+        );
         avisoDatosAlmacenados = resultado.desdeCache
-          ? crearAvisoDatosAlmacenados(resultado.actualizadoEn)
+          ? crearAvisoDatosAlmacenados(actualizadoEn)
           : '';
         errorEstilos = '';
       } else {
-        const copia = await obtenerEstilosBaseAlmacenados();
-        estilosBaseDisponibles = copia?.estilos ?? [];
-        avisoDatosAlmacenados = copia
-          ? crearAvisoDatosAlmacenados(copia.actualizadoEn)
+        const copiaIndexedDb = await obtenerMetadatoCatalogo<EstiloBase[]>('estilos-base');
+        const copiaServiceWorker = await obtenerEstilosBaseAlmacenados();
+        const estilos = copiaIndexedDb?.valor ?? copiaServiceWorker?.estilos ?? [];
+        estilosBaseDisponibles = estilos;
+        const actualizadoEn = copiaIndexedDb?.actualizadoEn ??
+          copiaServiceWorker?.actualizadoEn ?? null;
+        avisoDatosAlmacenados = estilos.length > 0
+          ? crearAvisoDatosAlmacenados(actualizadoEn)
           : '';
         errorEstilos = '';
       }
     } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
       try {
-        const copia = await obtenerEstilosBaseAlmacenados();
-        if (copia) {
-          estilosBaseDisponibles = copia.estilos;
+        const copiaIndexedDb = await obtenerMetadatoCatalogo<EstiloBase[]>('estilos-base');
+        const copiaServiceWorker = await obtenerEstilosBaseAlmacenados();
+        const estilos = copiaIndexedDb?.valor ?? copiaServiceWorker?.estilos ?? [];
+        const actualizadoEn = copiaIndexedDb?.actualizadoEn ??
+          copiaServiceWorker?.actualizadoEn ?? null;
+        if (estilos.length > 0) {
+          estilosBaseDisponibles = estilos;
           errorEstilos = '';
-          avisoDatosAlmacenados = crearAvisoDatosAlmacenados(copia.actualizadoEn);
+          avisoDatosAlmacenados = crearAvisoDatosAlmacenados(actualizadoEn);
         } else {
           throw error;
         }
       } catch (errorCopia) {
+        if (esErrorDeRed(error)) sinConexion = true;
         const detalleOriginal = error instanceof Error
           ? error.message
           : 'Error desconocido';
@@ -179,13 +335,37 @@
     try {
       const resultados = await obtenerDisenosAutorizados();
       if (userId === sesionCorteIdeal.userId) {
-        disenosSupabase = resultados;
+        try {
+          await guardarDisenosRemotosEnIndexedDb(userId, resultados);
+        } catch (error) {
+          errorAlmacenamientoOffline = error instanceof Error
+            ? `Los diseños se cargaron, pero no se pudieron guardar para uso sin conexión: ${error.message}`
+            : 'Los diseños se cargaron, pero no se pudieron guardar para uso sin conexión.';
+        }
+        await actualizarColaOffline(userId);
+        const locales = await cargarDisenosOffline(userId);
+        if (userId === sesionCorteIdeal.userId) {
+          disenosSupabase = combinarDisenosOffline(resultados, locales, userId);
+        }
       }
     } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
       if (userId === sesionCorteIdeal.userId) {
-        errorDisenosSupabase = error instanceof Error
-          ? `No se pudieron cargar los diseños autorizados desde Supabase: ${error.message}`
-          : 'No se pudieron cargar los diseños autorizados desde Supabase.';
+        try {
+          await actualizarColaOffline(userId);
+          const locales = await cargarDisenosOffline(userId);
+          if (locales.length > 0) {
+            disenosSupabase = combinarDisenosOffline([], locales, userId);
+            mensajeSincronizacion = 'Mostrando diseños guardados localmente. Su estado remoto no se ha confirmado.';
+          } else {
+            throw new Error('No hay diseños almacenados para esta cuenta.');
+          }
+        } catch (errorLocal) {
+          const detalleRemoto = error instanceof Error ? error.message : 'Error desconocido';
+          const detalleLocal = errorLocal instanceof Error ? errorLocal.message : 'Error desconocido';
+          errorDisenosSupabase =
+            `No se pudieron cargar los diseños remotos (${detalleRemoto}) ni la copia local (${detalleLocal}).`;
+        }
       }
     } finally {
       if (userId === sesionCorteIdeal.userId) {
@@ -197,8 +377,10 @@
   async function cargarBarberiasSupabase(): Promise<void> {
     try {
       barberiasSupabase = await obtenerBarberiasDisponibles();
+      sinConexion = false;
       errorBarberiasSupabase = '';
     } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
       errorBarberiasSupabase = error instanceof Error
         ? `No se pudieron cargar las barberías desde Supabase: ${error.message}`
         : 'No se pudieron cargar las barberías desde Supabase.';
@@ -276,10 +458,27 @@
         sesionCorteIdeal.idBarberia = miBarberia.id_barberia;
       }
 
+      try {
+        await guardarPerfilOffline({
+          propietarioId: userId,
+          rol,
+          nombre: sesionCorteIdeal.nombre,
+          idCliente: sesionCorteIdeal.idCliente,
+          idBarberia: sesionCorteIdeal.idBarberia,
+          actualizadoEn: new Date().toISOString(),
+        });
+        if (rol === 'cliente') await actualizarColaOffline(userId);
+      } catch (error) {
+        errorAlmacenamientoOffline = error instanceof Error
+          ? `El perfil se validó, pero no se pudo guardar para modo sin conexión: ${error.message}`
+          : 'El perfil se validó, pero no se pudo guardar para modo sin conexión.';
+      }
+
       await Promise.all([
         cargarDisenosSupabase(userId),
         cargarEnviosSupabase(userId, rol),
       ]);
+      if (rol === 'cliente') void actualizarEstadoSincronizacion(userId);
     } catch (error) {
       if (sesionCorteIdeal.userId === userId) {
         sesionCorteIdeal.errorPerfil = error instanceof Error
@@ -293,13 +492,132 @@
     }
   }
 
+  function esErrorDeRed(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null) return false;
+    const detalle = error as { name?: unknown; status?: unknown; message?: unknown };
+    const mensaje = typeof detalle.message === 'string'
+      ? detalle.message.toLowerCase()
+      : '';
+    return detalle.status === 0 ||
+      detalle.status === 503 ||
+      detalle.name === 'TypeError' ||
+      mensaje.includes('failed to fetch') ||
+      mensaje.includes('fetch failed') ||
+      mensaje.includes('network request failed') ||
+      mensaje.includes('networkerror');
+  }
+
+  function datosOfflineDesdeFormulario(
+    datos: CaracteristicasDiseño,
+  ): DatosDisenoOffline {
+    const estilo = datos.estiloBase.trim()
+      ? estilosBaseDisponibles.find((item) => item.nombre === datos.estiloBase.trim())
+      : undefined;
+    return {
+      id_estilo: estilo?.id_estilo ?? null,
+      nombre_diseno: datos.nombreDiseño.trim(),
+      tipo_degradado: datos.tipoDegradado.trim() || null,
+      longitud_superior: datos.longitudSuperior.trim() || null,
+      textura: datos.textura.trim() || null,
+      diseno_lateral: datos.diseñoLateral.trim() || null,
+      terminacion_nuca: datos.terminacionNuca.trim() || null,
+      estilo_barba: datos.estiloBarba.trim() || null,
+      observaciones: datos.observaciones.trim() || null,
+    };
+  }
+
+  async function guardarDisenoEnColaOffline(
+    datos: CaracteristicasDiseño,
+    disenoActual: DisenoCorteSupabase | null,
+    userId: string,
+    idConflicto: string | null = null,
+  ): Promise<{ diseno?: DisenoCorteSupabase; error?: string; estadoLocal?: 'pendiente' }> {
+    if (!datos.nombreDiseño.trim()) {
+      return { error: 'Escribe un nombre para el diseño antes de guardarlo.' };
+    }
+    if (disenoActual?.estado_diseno === 'Finalizado') {
+      return { error: 'Los diseños finalizados no se pueden modificar.' };
+    }
+    if (sesionCorteIdeal.userId !== userId) {
+      return { error: 'La cuenta cambió. Inicia sesión con la cuenta propietaria para continuar.' };
+    }
+    if (
+      datos.estiloBase.trim() &&
+      !estilosBaseDisponibles.some((estilo) => estilo.nombre === datos.estiloBase.trim())
+    ) {
+      return { error: 'El estilo base no está disponible en la copia local. Selecciónalo de nuevo cuando haya conexión.' };
+    }
+
+    const perfil = await obtenerPerfilOffline(userId);
+    if (!perfil || perfil.rol !== 'cliente' || !perfil.idCliente) {
+      return { error: 'No hay un perfil de cliente previamente validado para guardar esta operación localmente.' };
+    }
+
+    const ahora = new Date().toISOString();
+    const datosOperacion = datosOfflineDesdeFormulario(datos);
+    const idDiseno = disenoActual?.id_diseno ?? crypto.randomUUID();
+    const estado: EstadoDiseno =
+      disenoActual?.estado_diseno === 'Personalizado'
+        ? 'Personalizado'
+        : disenoActual?.estado_diseno === 'Borrador' && estaCompleto(datos)
+          ? 'Personalizado'
+          : 'Borrador';
+    const optimista: DisenoCorteSupabase = {
+      id_diseno: idDiseno,
+      id_cliente: perfil.idCliente,
+      ...datosOperacion,
+      estado_diseno: estado,
+      creado_en: disenoActual?.creado_en ?? ahora,
+      actualizado_en: ahora,
+    };
+    const operacion: OperacionOffline = {
+      idOperacion: crypto.randomUUID(),
+      propietarioId: userId,
+      tipo: disenoActual ? 'actualizar' : 'crear',
+      idDiseno,
+      datos: datosOperacion,
+      versionEsperada: disenoActual?.actualizado_en ?? null,
+      estado: 'pendiente',
+      creadaEn: ahora,
+      intentos: 0,
+      intentada: false,
+      reintentarEn: null,
+      mensajeError: null,
+      disenoRemoto: null,
+    };
+
+    const guardada = await encolarOperacionOffline(
+      operacion,
+      optimista,
+      idConflicto,
+    );
+    if (!guardada) {
+      return {
+        error: 'Ya existe una operación para este diseño que debe reintentarse o resolverse antes de editarlo.',
+      };
+    }
+
+    disenosSupabase = [
+      optimista,
+      ...disenosSupabase.filter((item) => item.id_diseno !== idDiseno),
+    ];
+    disenoSupabaseSeleccionado = optimista;
+    await actualizarColaOffline(userId);
+    mensajeSincronizacion = 'Diseño guardado localmente. Pendiente de confirmación de Supabase.';
+    errorSincronizacion = false;
+    return { diseno: optimista, estadoLocal: 'pendiente' };
+  }
+
   async function guardarDisenoSupabase(
     datos: CaracteristicasDiseño,
     disenoActual: DisenoCorteSupabase | null,
     finalizar: boolean,
-  ): Promise<{ diseno?: DisenoCorteSupabase; error?: string }> {
+  ): Promise<{ diseno?: DisenoCorteSupabase; error?: string; estadoLocal?: 'pendiente' }> {
     if (creandoDisenoSupabase) {
       return { error: 'Ya se está procesando el guardado en Supabase.' };
+    }
+    if (finalizar && typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { error: 'Finalizar un diseño requiere conexión y confirmación de Supabase.' };
     }
 
     creandoDisenoSupabase = true;
@@ -322,6 +640,23 @@
 
       if (sesionCorteIdeal.rol !== 'cliente' || !sesionCorteIdeal.idCliente) {
         return { error: 'Solo una cuenta cliente puede guardar o finalizar sus diseños.' };
+      }
+      if (!finalizar) {
+        const operacionesActuales = await obtenerOperacionesOffline(userData.user.id);
+        const yaEnCola = operacionesActuales.some(
+          (operacion) => operacion.idDiseno === disenoActual?.id_diseno,
+        );
+        if (yaEnCola || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          const resultadoLocal = await guardarDisenoEnColaOffline(
+            datos,
+            disenoActual,
+            userData.user.id,
+          );
+          if (resultadoLocal.diseno) {
+            void actualizarEstadoSincronizacion(userData.user.id);
+          }
+          return resultadoLocal;
+        }
       }
       if (!datos.nombreDiseño.trim()) {
         return { error: 'El nombre del diseño es obligatorio.' };
@@ -397,6 +732,35 @@
       disenoSupabaseSeleccionado = diseno;
       return { diseno };
     } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
+      if (
+        !finalizar &&
+        esErrorDeRed(error) &&
+        sesionCorteIdeal.userId
+      ) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const propietarioId = sessionData.session?.user.id;
+          if (propietarioId && propietarioId === sesionCorteIdeal.userId) {
+            const resultadoLocal = await guardarDisenoEnColaOffline(
+              datos,
+              disenoActual,
+              propietarioId,
+            );
+            if (resultadoLocal.diseno) {
+              return resultadoLocal;
+            }
+            return { error: resultadoLocal.error };
+          }
+        } catch (errorLocal) {
+          const detalleLocal = errorLocal instanceof Error
+            ? ` No se pudo guardar localmente: ${errorLocal.message}`
+            : ' No se pudo guardar localmente.';
+          return {
+            error: `No se pudo guardar en Supabase: ${error instanceof Error ? error.message : 'error de conexión'}.${detalleLocal}`,
+          };
+        }
+      }
       return {
         error: error instanceof Error
           ? `No se pudo guardar el diseño en Supabase: ${error.message}`
@@ -423,9 +787,27 @@
       }
     } catch (error) {
       if (userId === sesionCorteIdeal.userId && idDiseno === idDisenoSeleccionado) {
-        errorDetalle = error instanceof Error
-          ? `No se pudo cargar el detalle relacionado desde Supabase: ${error.message}`
-          : 'No se pudo cargar el detalle relacionado desde Supabase.';
+        try {
+          const locales = await cargarDisenosOffline(userId);
+          const local = locales.find((diseno) => diseno.id_diseno === idDiseno);
+          if (!local) throw error;
+          detalleDiseno = {
+            ...local,
+            estilos_base: local.id_estilo
+              ? estilosBaseDisponibles.find((estilo) => estilo.id_estilo === local.id_estilo) ?? null
+              : null,
+          };
+          errorDetalle = '';
+        } catch (errorLocal) {
+          const detalleRemoto = error instanceof Error
+            ? error.message
+            : 'Error desconocido';
+          const detalleCopia = errorLocal instanceof Error
+            ? errorLocal.message
+            : 'Error desconocido';
+          errorDetalle =
+            `No se pudo cargar el detalle remoto (${detalleRemoto}) ni la copia local (${detalleCopia}).`;
+        }
       }
     } finally {
       if (userId === sesionCorteIdeal.userId && idDiseno === idDisenoSeleccionado) {
@@ -531,14 +913,142 @@
     await cargarDisenosSupabase(sesionCorteIdeal.userId);
   }
 
+  async function reintentarOperacionPendiente(operacion: OperacionOffline): Promise<void> {
+    const userId = sesionCorteIdeal.userId;
+    if (!userId || operacion.propietarioId !== userId) return;
+    try {
+      await reintentarOperacionOffline(operacion.idOperacion, userId);
+      await actualizarColaOffline(userId);
+      void actualizarEstadoSincronizacion(userId);
+    } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
+      errorSincronizacion = true;
+      mensajeSincronizacion = error instanceof Error
+        ? `No se pudo preparar el reintento: ${error.message}`
+        : 'No se pudo preparar el reintento.';
+    }
+  }
+
+  async function recargarVersionRemota(operacion: OperacionOffline): Promise<void> {
+    const userId = sesionCorteIdeal.userId;
+    if (!userId || userId !== operacion.propietarioId) return;
+    try {
+      const remoto = await obtenerDisenoConEstiloPorId(operacion.idDiseno);
+      if (!remoto || userId !== sesionCorteIdeal.userId) {
+        throw new Error('La versión remota no está disponible para esta cuenta.');
+      }
+      const { estilos_base: _estilo, ...disenoRemoto } = remoto;
+      await actualizarOperacionOffline({
+        ...operacion,
+        disenoRemoto,
+      });
+      await actualizarColaOffline(userId);
+      mensajeSincronizacion = 'Versión remota cargada. Tu copia local sigue conservada como conflicto.';
+      errorSincronizacion = false;
+    } catch (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
+      errorSincronizacion = true;
+      mensajeSincronizacion = error instanceof Error
+        ? `No se pudo recuperar la versión remota: ${error.message}`
+        : 'No se pudo recuperar la versión remota.';
+    }
+  }
+
+  async function reaplicarTrabajoLocal(operacion: OperacionOffline): Promise<void> {
+    const userId = sesionCorteIdeal.userId;
+    const remoto = operacion.disenoRemoto;
+    if (
+      !userId ||
+      userId !== operacion.propietarioId ||
+      sesionCorteIdeal.rol !== 'cliente' ||
+      !remoto
+    ) return;
+    if (remoto.estado_diseno === 'Finalizado') {
+      mensajeSincronizacion = 'El diseño remoto está Finalizado y no puede reabrirse. La copia local se conserva.';
+      errorSincronizacion = true;
+      return;
+    }
+
+    try {
+      const perfil = await obtenerPerfilOffline(userId);
+      if (!perfil?.idCliente) {
+        throw new Error('No se pudo validar el perfil de cliente propietario.');
+      }
+      const datos = operacion.datos;
+      const completo = Boolean(
+        datos.id_estilo &&
+        datos.tipo_degradado?.trim() &&
+        datos.longitud_superior?.trim() &&
+        datos.textura?.trim() &&
+        datos.diseno_lateral?.trim() &&
+        datos.terminacion_nuca?.trim() &&
+        datos.estilo_barba?.trim(),
+      );
+      const ahora = new Date().toISOString();
+      const optimista: DisenoCorteSupabase = {
+        ...remoto,
+        ...datos,
+        estado_diseno: remoto.estado_diseno === 'Borrador' && completo
+          ? 'Personalizado'
+          : remoto.estado_diseno,
+        actualizado_en: ahora,
+      };
+      const nuevaOperacion: OperacionOffline = {
+        ...operacion,
+        idOperacion: crypto.randomUUID(),
+        tipo: 'actualizar',
+        versionEsperada: remoto.actualizado_en,
+        estado: 'pendiente',
+        creadaEn: ahora,
+        intentos: 0,
+        intentada: false,
+        reintentarEn: null,
+        mensajeError: null,
+        disenoRemoto: null,
+      };
+      const guardada = await encolarOperacionOffline(
+        nuevaOperacion,
+        optimista,
+        operacion.idOperacion,
+      );
+      if (!guardada) {
+        throw new Error('No se pudo crear una nueva operación de resolución.');
+      }
+      disenosSupabase = [
+        optimista,
+        ...disenosSupabase.filter((item) => item.id_diseno !== optimista.id_diseno),
+      ];
+      await actualizarColaOffline(userId);
+      mensajeSincronizacion =
+        'Se creó una nueva operación con la versión remota actual. La operación anterior quedó en el historial de conflictos resueltos.';
+      errorSincronizacion = false;
+      if (navigator.onLine) void actualizarEstadoSincronizacion(userId);
+    } catch (error) {
+      errorSincronizacion = true;
+      mensajeSincronizacion = error instanceof Error
+        ? `No se pudo reaplicar el trabajo local: ${error.message}`
+        : 'No se pudo reaplicar el trabajo local.';
+    }
+  }
+
   function actualizarSesion(session: Session | null): void {
     const nuevoUserId = session?.user.id ?? null;
     const userIdAnterior = sesionCorteIdeal.userId;
+    if (!session) sesionSinValidarOffline = false;
     sesionCorteIdeal.autenticada = nuevoUserId !== null;
     sesionCorteIdeal.correo = session?.user.email ?? '';
     sesionCorteIdeal.userId = nuevoUserId;
-
     if (nuevoUserId === userIdAnterior) return;
+
+    sesionSinValidarOffline = false;
+    propietarioBorradorOffline = nuevoUserId;
+    if (reintentoProgramado !== null) {
+      window.clearTimeout(reintentoProgramado);
+      reintentoProgramado = null;
+    }
+    operacionesOffline = [];
+    mensajeSincronizacion = '';
+    errorSincronizacion = false;
 
     if (nuevoUserId) {
       disenosSupabase = [];
@@ -608,6 +1118,32 @@
           await limpiarSesionRechazada();
           return;
         }
+        const perfilLocal = typeof navigator !== 'undefined' && !navigator.onLine ||
+          esErrorDeRed(userError)
+          ? await obtenerPerfilOffline(data.session.user.id)
+          : null;
+        if (perfilLocal) {
+          sesionSinValidarOffline = true;
+          sesionCorteIdeal.autenticada = true;
+          sesionCorteIdeal.correo = data.session.user.email ?? '';
+          sesionCorteIdeal.userId = data.session.user.id;
+          propietarioBorradorOffline = data.session.user.id;
+          sesionCorteIdeal.nombre = perfilLocal.nombre;
+          sesionCorteIdeal.idCliente = perfilLocal.idCliente;
+          sesionCorteIdeal.idBarberia = perfilLocal.idBarberia;
+          sesionCorteIdeal.rol = perfilLocal.rol;
+          sesionCorteIdeal.cargandoPerfil = false;
+          sesionCorteIdeal.errorPerfil = '';
+          sinConexion = true;
+          errorAutenticacion = false;
+          mensajeAutenticacion =
+            'Sin conexión: se usa el perfil local previamente validado. Las acciones remotas requieren validar la sesión al recuperar Internet.';
+          await actualizarColaOffline(data.session.user.id);
+          if (perfilLocal.rol === 'cliente') {
+            await cargarDisenosSupabase(data.session.user.id);
+          }
+          return;
+        }
         actualizarSesion(null);
         throw userError;
       }
@@ -617,7 +1153,12 @@
         return;
       }
 
-      actualizarSesion(data.session);
+      sesionSinValidarOffline = false;
+      if (sesionCorteIdeal.userId === data.session.user.id) {
+        await cargarPerfilUsuario(data.session.user.id);
+      } else {
+        actualizarSesion(data.session);
+      }
     } catch (error) {
       actualizarSesion(null);
       errorAutenticacion = true;
@@ -768,6 +1309,7 @@
   }
 
   onMount(() => {
+    sinConexion = !navigator.onLine;
     const actualizarRuta = (): void => {
       const fragmento = window.location.hash.slice(1);
       rutaActual = fragmento.split('/')[0];
@@ -779,6 +1321,21 @@
     };
     actualizarRuta();
     window.addEventListener('hashchange', actualizarRuta);
+    const alRecuperarConexion = (): void => {
+      sinConexion = false;
+      void restaurarSesion().then(() => {
+        const userId = sesionCorteIdeal.userId;
+        if (userId && sesionCorteIdeal.rol === 'cliente') {
+          void actualizarEstadoSincronizacion(userId);
+        }
+      });
+    };
+    const alPerderConexion = (): void => {
+      sinConexion = true;
+      mensajeSincronizacion = 'Sin conexión. Los diseños guardados localmente aún no están confirmados por Supabase.';
+    };
+    window.addEventListener('online', alRecuperarConexion);
+    window.addEventListener('offline', alPerderConexion);
 
     void cargarEstilosSupabase();
     void cargarBarberiasSupabase();
@@ -795,6 +1352,11 @@
 
     try {
       diseños = cargarDiseños();
+      void verificarMigracionDisenosLocales(diseños).catch((error: unknown) => {
+        errorAlmacenamientoOffline = error instanceof Error
+          ? `Los diseños de localStorage se conservaron, pero no se verificó su migración: ${error.message}`
+          : 'Los diseños de localStorage se conservaron, pero no se verificó su migración.';
+      });
     } catch (error) {
       errorAlmacenamiento = error instanceof Error
         ? `No se pudieron cargar los diseños guardados: ${error.message}`
@@ -834,6 +1396,8 @@
     return () => {
       authListener.subscription.unsubscribe();
       window.removeEventListener('hashchange', actualizarRuta);
+      window.removeEventListener('online', alRecuperarConexion);
+      window.removeEventListener('offline', alPerderConexion);
     };
   });
 
@@ -875,6 +1439,11 @@
       guardarDiseños(siguientesDiseños);
       diseños = siguientesDiseños;
       errorAlmacenamiento = '';
+      void guardarDisenosLocalesEnIndexedDb(siguientesDiseños).catch((error: unknown) => {
+        errorAlmacenamientoOffline = error instanceof Error
+          ? `El diseño local se guardó en localStorage, pero no se pudo replicar en IndexedDB: ${error.message}`
+          : 'El diseño local se guardó en localStorage, pero no se pudo replicar en IndexedDB.';
+      });
       return { diseño: diseñoGuardado };
     } catch (error) {
       return {
@@ -1072,8 +1641,22 @@
   <main class="contenido">
     <Inicio />
 
+    {#if sinConexion}
+      <p class="mensaje-error" role="status" aria-live="polite">
+        Sin conexión. Los cambios pendientes se guardan en este dispositivo y todavía no están confirmados por Supabase.
+      </p>
+    {/if}
     {#if avisoDatosAlmacenados}
       <p class="mensaje-error" role="status">{avisoDatosAlmacenados}</p>
+    {/if}
+
+    {#if mensajeSincronizacion}
+      <p class={errorSincronizacion ? 'mensaje-error' : ''} role={errorSincronizacion ? 'alert' : 'status'} aria-live={errorSincronizacion ? 'assertive' : 'polite'}>
+        {mensajeSincronizacion}
+      </p>
+    {/if}
+    {#if errorAlmacenamientoOffline}
+      <p class="mensaje-error" role="alert">{errorAlmacenamientoOffline}</p>
     {/if}
 
     {#if errorAlmacenamiento}
@@ -1084,6 +1667,7 @@
       diseñoSeleccionado={diseñoSeleccionado}
       disenoSupabaseSeleccionado={disenoSupabaseSeleccionado}
       nombreClienteAutenticado={sesionCorteIdeal.nombre}
+      propietarioBorradorOffline={propietarioBorradorOffline}
       puedeGuardarSupabase={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil}
       versionFormulario={versionFormulario}
       estilosBaseDisponibles={estilosBaseDisponibles}
@@ -1095,11 +1679,24 @@
 
     <section id="acceso" class="tarjeta formulario-diseno" aria-labelledby="titulo-acceso">
       <p class="etiqueta">CUENTA</p>
-      <h2 id="titulo-acceso">{sesionCorteIdeal.autenticada ? 'Sesión activa' : 'Acceso de cliente o barbería'}</h2>
+      <h2 id="titulo-acceso">
+        {sesionCorteIdeal.autenticada
+          ? sesionSinValidarOffline
+            ? 'Sesión almacenada sin validar'
+            : 'Sesión activa'
+          : 'Acceso de cliente o barbería'}
+      </h2>
       {#if sesionCorteIdeal.cargando}
         <p role="status">Comprobando sesión...</p>
       {:else if sesionCorteIdeal.autenticada}
-        <p>Sesión iniciada como {sesionCorteIdeal.correo}.</p>
+        {#if sesionSinValidarOffline}
+          <p>
+            La sesión guardada para {sesionCorteIdeal.correo} no pudo validarse sin conexión.
+            La copia local se limita a este perfil; para sincronizar, vuelve a conectar y valida la sesión.
+          </p>
+        {:else}
+          <p>Sesión iniciada como {sesionCorteIdeal.correo}.</p>
+        {/if}
         {#if modoRecuperacion}
           <h3>Establecer nueva contraseña</h3>
           <form onsubmit={actualizarContrasena}>
@@ -1206,11 +1803,21 @@
       <section id="disenos-supabase" class="tarjeta" aria-labelledby="titulo-disenos-supabase">
         <div class="cabecera-seccion">
           <div>
-            <p class="etiqueta">DATOS AUTORIZADOS POR SUPABASE</p>
+            <p class="etiqueta">DISEÑOS REMOTOS Y COPIAS PENDIENTES</p>
             <h2 id="titulo-disenos-supabase">
               {sesionCorteIdeal.rol === 'barberia' ? 'Diseños enviados a la barbería' : 'Diseños de Supabase'}
             </h2>
           </div>
+          {#if sesionCorteIdeal.rol === 'cliente'}
+            <button
+              class="accion-seleccion"
+              type="button"
+              disabled={sincronizandoOffline || operacionesOffline.length === 0}
+              onclick={() => sesionCorteIdeal.userId && actualizarEstadoSincronizacion(sesionCorteIdeal.userId)}
+            >
+              {sincronizandoOffline ? 'Sincronizando...' : 'Reintentar sincronización'}
+            </button>
+          {/if}
         </div>
 
         <div class="campo-formulario">
@@ -1261,6 +1868,7 @@
                 <tr>
                   <th scope="col">Diseño</th>
                   <th scope="col">Estado</th>
+                  <th scope="col">Guardado</th>
                   <th scope="col">Creado</th>
                   <th scope="col">Acción</th>
                 </tr>
@@ -1272,6 +1880,7 @@
                     <td data-label="Estado">
                       <span class={`estado ${claseEstado(diseno.estado_diseno)}`}>{diseno.estado_diseno}</span>
                     </td>
+                    <td data-label="Guardado">{estadoSincronizacionDiseno(diseno.id_diseno)}</td>
                     <td data-label="Creado">{new Date(diseno.creado_en).toLocaleString()}</td>
                     <td data-label="Acción">
                       {#if sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno !== 'Finalizado'}
@@ -1310,6 +1919,71 @@
               </tbody>
             </table>
           </div>
+        {/if}
+
+        {#if sesionCorteIdeal.rol === 'cliente' && operacionesOffline.length > 0}
+          <section aria-labelledby="titulo-cola-offline">
+            <h3 id="titulo-cola-offline">Cambios locales</h3>
+            <p>
+              La copia del dispositivo se conserva hasta que Supabase confirme la operación.
+              Los pagos y las acciones de barbería no se realizan sin conexión.
+            </p>
+            <ul>
+              {#each operacionesOffline as operacion (operacion.idOperacion)}
+                <li>
+                  <strong>{operacion.datos.nombre_diseno}</strong> — {operacion.estado === 'conflicto'
+                    ? 'Conflicto'
+                    : operacion.estado === 'resuelto'
+                      ? 'Conflicto resuelto; copia local conservada'
+                      : operacion.estado === 'error'
+                        ? 'Error de sincronización'
+                        : 'Pendiente de sincronización'}
+                  {#if operacion.mensajeError}
+                    <p role={operacion.estado === 'conflicto' || operacion.estado === 'error' ? 'alert' : 'status'}>
+                      {operacion.mensajeError}
+                    </p>
+                  {/if}
+                  {#if operacion.estado === 'error'}
+                    <button
+                      class="accion-seleccion"
+                      type="button"
+                      disabled={sincronizandoOffline}
+                      onclick={() => reintentarOperacionPendiente(operacion)}
+                    >
+                      Reintentar esta operación
+                    </button>
+                  {:else if operacion.estado === 'conflicto'}
+                    {#if !operacion.disenoRemoto}
+                      <button
+                        class="accion-seleccion"
+                        type="button"
+                        onclick={() => recargarVersionRemota(operacion)}
+                      >
+                        Cargar versión remota
+                      </button>
+                    {:else if operacion.disenoRemoto.estado_diseno !== 'Finalizado'}
+                      <p>
+                        Versión remota: {operacion.disenoRemoto.estado_diseno},
+                        actualizada {new Date(operacion.disenoRemoto.actualizado_en).toLocaleString()}.
+                        Reaplicar conserva la copia anterior y crea una operación nueva condicionada a esta versión.
+                      </p>
+                      <button
+                        class="accion-seleccion"
+                        type="button"
+                        onclick={() => reaplicarTrabajoLocal(operacion)}
+                      >
+                        Reaplicar mi copia local sobre la versión remota
+                      </button>
+                    {:else}
+                      <p>
+                        La versión remota está Finalizada. No se puede sobrescribir ni reabrir; la copia local permanece conservada.
+                      </p>
+                    {/if}
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </section>
         {/if}
 
         {#if errorDetalle}
