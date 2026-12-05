@@ -1,4 +1,4 @@
-import type { Cliente, DisenoCorte, EstadoDiseno, EstiloBase } from '../tipos';
+import type { DisenoCorte, EstadoDiseno, EstiloBase } from '../tipos';
 import { supabase, supabasePublishableKey, supabaseUrl } from './supabase';
 
 const cacheEstilosNombre = 'corte-ideal-data-v1';
@@ -109,22 +109,6 @@ export async function obtenerEstilosBaseAlmacenados(): Promise<{
   return { estilos, actualizadoEn };
 }
 
-export async function obtenerIdClientePorUsuario(
-  userId: string,
-): Promise<Cliente['id_cliente'] | null> {
-  const { data, error } = await supabase
-    .from('clientes')
-    .select('id_cliente')
-    .eq('usuario_id', userId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  return data?.id_cliente ?? null;
-}
-
 export async function crearDisenoCorte(
   diseno: NuevoDisenoCorte,
 ): Promise<DisenoCorte> {
@@ -145,10 +129,16 @@ export async function crearDisenoCorte(
 export async function actualizarEstadoDisenoCorte(
   idDiseno: string,
   estadoEsperado: EstadoDiseno,
+  versionEsperada: string,
   nuevoEstado: EstadoDiseno,
-): Promise<Pick<DisenoCorte, 'id_diseno' | 'estado_diseno'>> {
+): Promise<Pick<DisenoCorte, 'id_diseno' | 'estado_diseno' | 'actualizado_en'>> {
   if (!idDiseno.trim()) {
     throw new Error('El identificador del diseño es obligatorio.');
+  }
+  const transicionValida =
+    (estadoEsperado === 'Personalizado' && nuevoEstado === 'Finalizado');
+  if (!transicionValida) {
+    throw new Error('La única transición manual permitida es de Personalizado a Finalizado.');
   }
 
   const { data, error } = await supabase
@@ -156,8 +146,9 @@ export async function actualizarEstadoDisenoCorte(
     .update({ estado_diseno: nuevoEstado })
     .eq('id_diseno', idDiseno)
     .eq('estado_diseno', estadoEsperado)
-    .select('id_diseno, estado_diseno')
-    .returns<Pick<DisenoCorte, 'id_diseno' | 'estado_diseno'>[]>()
+    .eq('actualizado_en', versionEsperada)
+    .select('id_diseno, estado_diseno, actualizado_en')
+    .returns<Pick<DisenoCorte, 'id_diseno' | 'estado_diseno' | 'actualizado_en'>[]>()
     .maybeSingle();
 
   if (error) {
@@ -168,10 +159,59 @@ export async function actualizarEstadoDisenoCorte(
     throw new EstadoDisenoConcurrentementeModificadoError();
   }
 
-  if (data.id_diseno !== idDiseno || data.estado_diseno !== nuevoEstado) {
+  if (
+    data.id_diseno !== idDiseno ||
+    data.estado_diseno !== nuevoEstado ||
+    !data.actualizado_en
+  ) {
     throw new Error('La fila devuelta por Supabase no coincide con la actualización solicitada.');
   }
 
+  return data;
+}
+
+export type CamposDisenoCorte = Pick<
+  DisenoCorte,
+  | 'id_estilo'
+  | 'nombre_diseno'
+  | 'tipo_degradado'
+  | 'longitud_superior'
+  | 'textura'
+  | 'diseno_lateral'
+  | 'terminacion_nuca'
+  | 'estilo_barba'
+  | 'observaciones'
+>;
+
+export async function actualizarDisenoCorte(
+  idDiseno: string,
+  estadoEsperado: Extract<EstadoDiseno, 'Borrador' | 'Personalizado'>,
+  versionEsperada: string,
+  campos: CamposDisenoCorte,
+  nuevoEstado: Extract<EstadoDiseno, 'Borrador' | 'Personalizado'>,
+): Promise<DisenoCorte> {
+  if (!idDiseno.trim()) {
+    throw new Error('El identificador del diseño es obligatorio.');
+  }
+  if (
+    estadoEsperado === 'Personalizado' &&
+    nuevoEstado !== 'Personalizado'
+  ) {
+    throw new Error('Un diseño personalizado solo puede guardarse como Personalizado.');
+  }
+
+  const { data, error } = await supabase
+    .from('disenos_corte')
+    .update({ ...campos, estado_diseno: nuevoEstado })
+    .eq('id_diseno', idDiseno)
+    .eq('estado_diseno', estadoEsperado)
+    .eq('actualizado_en', versionEsperada)
+    .select('*')
+    .returns<DisenoCorte[]>()
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new EstadoDisenoConcurrentementeModificadoError();
   return data;
 }
 

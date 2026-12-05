@@ -1,4 +1,6 @@
-# Taller de Montaje - Hilo Cliente
+# Corte Ideal — Diseña tu propio estilo
+
+Aplicación web para personalizar diseños de corte y compartirlos con barberías. Los flujos locales heredados y las operaciones remotas se mantienen separados.
 
 ## 👥 Integrantes
 * **Estudiante 1:** Quijije Quijije Deivis Michael
@@ -28,13 +30,13 @@
    npm run build
    ```
 
-## ✅ Entregables por fase
-- Fase 1: documentación del negocio y modelo preliminar.
-- Fase 2: decisiones de arquitectura y accesibilidad.
-- Fase 3: prototipo funcional de la mesa de ayuda.
+## 📄 Documentación del Hito 3
+- Contrato, vistas, matriz de roles y requisitos: [`docs/hito3_hoja.md`](docs/hito3_hoja.md).
+- Migración incremental propuesta: [`docs/hito3/migraciones/001_roles_diseno_envios.sql`](docs/hito3/migraciones/001_roles_diseno_envios.sql). No aplicar hasta revisar el preflight y el esquema remoto.
+- Las funciones remotas dependen de la migración; no se ha ejecutado SQL contra Supabase.
 
 ## ☁️ Integración con Supabase
-* **Project URL:** https://xplvjxbavywmvydwcbhj.supabase.cosh
+* **Project URL** y **publishable key:** se configuran localmente mediante `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`; no publicar sus valores.
 
 ## 🔎 Estado de validación
-La aplicación compila correctamente con Vite y la vista principal queda operativa para una bandeja de tickets.
+Validar el proyecto con `npm run check` y `npm run build`. El flujo de pago simulado independiente, la cola offline IndexedDB y el asistente Gemini siguen pendientes.
