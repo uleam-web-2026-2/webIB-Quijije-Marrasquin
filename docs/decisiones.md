@@ -48,3 +48,35 @@
 ## Declaración de uso de IA — documentación de evidencias
 
 Se utilizó asistencia de inteligencia artificial para organizar y revisar la documentación de las pruebas. Las pruebas y capturas descritas fueron realizadas y verificadas manualmente.
+
+## Hito 3 — decisiones de preparación
+
+### Operación offline y conflictos
+
+**Decisión:** la operación offline será guardar o actualizar un diseño propio de un cliente autenticado. Los cambios pendientes se almacenarán en IndexedDB separados por usuario, conservarán un identificador idempotente y se sincronizarán automáticamente al recuperar conexión.
+
+**Regla de conflicto:** el servidor aceptará una actualización únicamente si sigue perteneciendo al mismo cliente, permanece en estado editable (`Borrador` o `Personalizado`) y conserva la versión que originó la operación offline. La comprobación y escritura deben ser atómicas. Si la precondición falla, no sobrescribir el servidor: conservar el conflicto, mostrar la versión remota y permitir al cliente reaplicar manualmente sus cambios si el estado continúa editable. Un diseño finalizado no se reabre. La barbería no modifica diseños de clientes y sus decisiones sobre envíos requieren conexión.
+
+**Estado:** decisión de diseño, pendiente de implementación. `actualizado_en` existe en el modelo, pero falta definir y construir la actualización atómica, deduplicación remota y referencia a la función que la implemente. No se declara que la sincronización exista.
+
+### Pago exclusivamente online
+
+**Decisión:** el pago será exclusivamente una simulación online, habilitada para un envío aceptado cuyo costo sea mayor que cero. `Pagado` será estado de pago separado de los estados de envío; solo el resultado exitoso validado podrá establecerlo, nunca una selección manual. No se aceptarán tarjetas reales ni se almacenarán PAN, vencimiento o código de seguridad.
+
+**Estado:** el esquema vigente no tiene costo ni estado de pago; no se ejecutará SQL remoto en esta preparación. Persistencia y verificación server-side quedan pendientes.
+
+### Lit y aplicación de pago independiente
+
+**Decisión:** construir el elemento web `modulo-pago` con Lit y TypeScript dentro de `modulo-pago/`, con dependencias, compilación y publicación independientes. La aplicación principal lo cargará como módulo ES. Los atributos y eventos oficiales, y la estructura de `detail`, se especifican en `docs/hito3_hoja.md` §5 y deben coincidir exactamente con el código posterior.
+
+**Estado:** contrato documentado; módulo, build independiente, integración y dirección pública pendientes. Los números de tarjeta de prueba solo se usarán dentro del simulador y nunca se emitirán como detalles de evento ni se registrarán o almacenarán.
+
+### Asistente con Gemini
+
+**Decisión:** integrar Gemini mediante una Supabase Edge Function. La clave se mantendrá en secretos del servidor, nunca en el bundle del cliente. El asistente orientará la personalización y no alterará datos de negocio sin confirmación explícita.
+
+**Estado:** decisión de arquitectura; función, contrato, límites, controles de privacidad y pruebas pendientes.
+
+### Decisiones aún abiertas
+
+No se fijan herramienta de analítica externa, métricas definitivas, privacidad/retención, dirección de producción ni conclusiones de usabilidad sin implementación o pruebas reales. Estas decisiones se revisarán antes de publicar y el guion de participantes se finalizará antes de cualquier prueba.
