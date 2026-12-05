@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Corte Ideal — Hito 3, migración incremental 002.
 -- Requiere 001_roles_diseno_envios.sql aplicada y revisada.
 -- Prepara una RPC idempotente para sincronizar un diseño por operación.
@@ -57,6 +59,16 @@ CREATE TABLE IF NOT EXISTS public.hito3_offline_sync_ops (
 ALTER TABLE public.hito3_offline_sync_ops ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hito3_offline_sync_ops FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.hito3_offline_sync_ops FROM PUBLIC, anon, authenticated;
+REVOKE ALL PRIVILEGES (
+  id_operacion,
+  usuario_id,
+  id_diseno,
+  tipo_operacion,
+  version_esperada,
+  request_payload,
+  resultado_version,
+  creado_en
+) ON TABLE public.hito3_offline_sync_ops FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS hito3_offline_sync_select_own
   ON public.hito3_offline_sync_ops;
 DROP POLICY IF EXISTS hito3_offline_sync_insert_own
@@ -76,21 +88,13 @@ CREATE POLICY hito3_offline_sync_update_own
   FOR UPDATE TO authenticated
   USING (usuario_id = (SELECT auth.uid()))
   WITH CHECK (usuario_id = (SELECT auth.uid()));
-GRANT SELECT ON TABLE public.hito3_offline_sync_ops TO authenticated;
-GRANT INSERT (
-  id_operacion,
-  usuario_id,
-  id_diseno,
-  tipo_operacion,
-  version_esperada,
-  request_payload
-) ON TABLE public.hito3_offline_sync_ops TO authenticated;
-GRANT UPDATE (resultado_version)
-  ON TABLE public.hito3_offline_sync_ops TO authenticated;
 
 CREATE INDEX IF NOT EXISTS hito3_offline_ops_usuario_creado_idx
   ON public.hito3_offline_sync_ops (usuario_id, creado_en);
 
+-- Esta RPC es la única ruta de escritura cliente para la bitácora. Como la
+-- función puede omitir RLS, mantiene las comprobaciones de identidad, rol,
+-- propiedad y versión.
 CREATE OR REPLACE FUNCTION public.hito3_sincronizar_diseno(
   p_usuario_id UUID,
   p_id_operacion UUID,
@@ -101,7 +105,7 @@ CREATE OR REPLACE FUNCTION public.hito3_sincronizar_diseno(
 )
 RETURNS SETOF public.disenos_corte
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = ''
 AS $function$
 DECLARE
@@ -128,7 +132,7 @@ BEGIN
     RAISE EXCEPTION 'El tipo de operación no es válido.'
       USING ERRCODE = '22023';
   END IF;
-  IF jsonb_typeof(p_datos) IS DISTINCT FROM 'object'
+  IF pg_catalog.jsonb_typeof(p_datos) IS DISTINCT FROM 'object'
     OR NOT (p_datos ?& ARRAY[
       'id_estilo',
       'nombre_diseno',
@@ -155,11 +159,11 @@ BEGIN
     RAISE EXCEPTION 'Los datos del diseño no tienen el formato permitido.'
       USING ERRCODE = '22023';
   END IF;
-  IF NULLIF(btrim(coalesce(p_datos ->> 'nombre_diseno', '')), '') IS NULL
+  IF NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'nombre_diseno', '')), '') IS NULL
     OR EXISTS (
       SELECT 1
-      FROM jsonb_each(p_datos) AS campo(clave, valor)
-      WHERE jsonb_typeof(campo.valor) NOT IN ('string', 'null')
+      FROM pg_catalog.jsonb_each(p_datos) AS campo(clave, valor)
+      WHERE pg_catalog.jsonb_typeof(campo.valor) NOT IN ('string', 'null')
     )
   THEN
     RAISE EXCEPTION 'El nombre o los valores del diseño no son válidos.'
@@ -172,12 +176,24 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  SELECT mi.id_cliente
+  SELECT c.id_cliente
     INTO cliente_actual
-  FROM public.hito3_obtener_mi_cliente() AS mi;
+  FROM public.clientes AS c
+  WHERE c.usuario_id = usuario_actual
+  FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'La cuenta no tiene un perfil de cliente autorizado.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1
+  FROM public.barberias AS b
+  WHERE b.usuario_id = usuario_actual
+  FOR UPDATE;
+
+  IF FOUND THEN
+    RAISE EXCEPTION 'La cuenta debe tener únicamente el rol de cliente para sincronizar diseños.'
       USING ERRCODE = '42501';
   END IF;
 
@@ -223,7 +239,8 @@ BEGIN
       INTO diseno_actual
     FROM public.disenos_corte AS d
     WHERE d.id_diseno = p_id_diseno
-      AND d.id_cliente = cliente_actual;
+      AND d.id_cliente = cliente_actual
+    FOR UPDATE;
 
     IF NOT FOUND THEN
       RAISE EXCEPTION 'La operación ya fue aplicada, pero el diseño ya no está disponible.'
@@ -289,13 +306,13 @@ BEGIN
 
     estado_siguiente := CASE
       WHEN diseno_actual.estado_diseno = 'Borrador'
-        AND NULLIF(btrim(coalesce(p_datos ->> 'id_estilo', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'tipo_degradado', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'longitud_superior', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'textura', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'diseno_lateral', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'terminacion_nuca', '')), '') IS NOT NULL
-        AND NULLIF(btrim(coalesce(p_datos ->> 'estilo_barba', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'id_estilo', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'tipo_degradado', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'longitud_superior', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'textura', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'diseno_lateral', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'terminacion_nuca', '')), '') IS NOT NULL
+        AND NULLIF(pg_catalog.btrim(coalesce(p_datos ->> 'estilo_barba', '')), '') IS NOT NULL
         THEN 'Personalizado'
       ELSE diseno_actual.estado_diseno
     END;
@@ -328,9 +345,11 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.hito3_sincronizar_diseno(
   UUID, UUID, UUID, TEXT, TIMESTAMPTZ, JSONB
-) FROM PUBLIC, anon;
+) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.hito3_sincronizar_diseno(
   UUID, UUID, UUID, TEXT, TIMESTAMPTZ, JSONB
 ) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;
