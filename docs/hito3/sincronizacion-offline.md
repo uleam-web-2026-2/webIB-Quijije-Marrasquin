@@ -1,0 +1,74 @@
+# Persistencia y sincronización sin conexión
+
+## Alcance
+
+La operación offline implementada es guardar o actualizar un diseño de corte propio de una cuenta cliente previamente validada. Guardar en IndexedDB no representa una escritura confirmada en Supabase. Pagos, aceptación/rechazo de envíos y finalización de diseños requieren conexión.
+
+## IndexedDB
+
+Base versionada: `corte-ideal-offline`, versión 2. La actualización a v2 conserva los almacenes y registros; normaliza el marcador `intentada` de operaciones anteriores. Se abre desde `src/lib/offlineDb.ts`.
+
+| Almacén | Clave / índices | Datos |
+|---|---|---|
+| `disenos` | Clave `clave`; índices `propietarioId`, `ambito`, `idDiseno` | Diseños de dispositivo migrados desde `localStorage` (`dispositivo:<id>`) y diseños remotos particionados por cuenta (`usuario:<userId>:<id>`), copia y estado de sincronización. |
+| `borradores` | Clave `<userId>:<idDiseno|nuevo>`; índices `propietarioId`, `idDiseno` | Contenido actual del formulario, asociado a la cuenta y al diseño. |
+| `operaciones` | Clave `idOperacion`; índices `propietarioId`, `idDiseno`, `estado`, `creadaEn` | Tipo crear/actualizar, diseño, datos mínimos, versión esperada, fecha, número de intentos, estado y marcador de primer intento. |
+| `metadatos` | Clave `clave`; índice `propietarioId` | Perfil local previamente validado, catálogo público/fecha de actualización y candado temporal de sincronización. |
+
+No se almacenan contraseñas, tokens Auth en una capa propia, claves privadas ni datos de tarjeta. IndexedDB no está cifrada por esta aplicación; el aislamiento por usuario protege la selección y uso desde la interfaz, no frente a otra persona con acceso al mismo perfil del navegador ni frente a código malicioso del mismo origen.
+
+### Migración de diseños locales
+
+`verificarMigracionDisenosLocales()` copia los diseños existentes en `localStorage` a `disenos` con ámbito de dispositivo. Comprueba que cada identificador y contenido pueda leerse de vuelta. La migración es idempotente y nunca borra ni modifica el origen de `localStorage`.
+
+## Cola
+
+`encolarOperacionOffline()` escribe de forma transaccional el diseño optimista y su operación. Los registros privados incluyen siempre `propietarioId`; las lecturas, reintentos y borrados reciben el ID del usuario y no enumeran datos de otras cuentas.
+
+El primer intento a la RPC se marca antes de la solicitud. Desde ese momento, el identificador y payload de la operación no se reutilizan para datos distintos, incluso si el servidor confirmó la transacción y el navegador perdió la respuesta. El cliente conserva la operación hasta obtener una fila válida y guardarla en IndexedDB.
+
+Estados visibles:
+
+- **Guardado localmente / Pendiente de sincronización:** solo IndexedDB; Supabase aún no confirmó.
+- **Sincronizado con Supabase:** respuesta válida de la RPC recibida y guardada localmente.
+- **Error de sincronización:** error permanente o reintentos temporales agotados; se informa y se ofrece reintento.
+- **Conflicto:** la precondición de versión ya no se cumple; se conserva la copia local y se muestra la versión remota.
+
+Hay sincronización al recuperar la conexión, al cargar el perfil cliente y mediante el control manual. Se serializa por usuario con un candado IndexedDB, se verifica `supabase.auth.getUser()` antes de operar y se comprueba el UUID esperado también en la RPC. Los errores temporales se reintentan con demora exponencial limitada a cinco intentos.
+
+## Conflictos e idempotencia remota
+
+`actualizarDisenoCorte()` ya aplica una precondición online con `actualizado_en` y estado. La sincronización offline requiere la función `hito3_sincronizar_diseno()` propuesta en `migraciones/002_sincronizacion_offline.sql`, después de la migración base 001.
+
+La RPC propuesta es `SECURITY INVOKER`: las escrituras sobre diseños siguen sujetas a las políticas RLS aplicadas por la migración 001. La tabla de idempotencia tiene políticas y permisos por usuario; su acceso se restringe al propietario autenticado. La RPC compara propietario, estado editable y versión en una transacción. Registra el UUID y payload de la operación junto con el cambio. Al repetir un UUID con payload idéntico, devuelve el resultado solo si su versión no cambió posteriormente; si cambió, responde conflicto. No se hace merge automático ni “última escritura gana”. Al reaplicar explícitamente un conflicto sobre una versión remota editable, el reemplazo local se persiste en la misma transacción de IndexedDB y el conflicto anterior queda como resuelto en el historial; una versión Finalizada no puede reabrirse.
+
+**Estado de despliegue:** migraciones 001 y 002 no ejecutadas. Por tanto, la RPC idempotente todavía no está disponible en Supabase y ninguna prueba de sincronización remota o conflicto real se declara aprobada.
+
+## Service Worker y catálogo
+
+Se conserva `public/sw.js`: Cache First para `/assets/`, Network First para navegación y caché específica del catálogo público de estilos. Solo se cachea la respuesta pública que coincide con la ruta/consulta de estilos; Auth, diseños, envíos y otras respuestas privadas no entran en Cache Storage. La activación limpia versiones antiguas de Cache Storage, no IndexedDB.
+
+Los estilos y la fecha se conservan también en IndexedDB para el modo offline. Los diseños privados se guardan en la partición IndexedDB del usuario, no en el Service Worker.
+
+## Diagnóstico y pruebas
+
+Antes de ejecutar migraciones, ejecutar desde Supabase SQL Editor:
+
+1. `docs/hito3/migraciones/diagnostico_solo_lectura.sql` — consultas de solo lectura y conteos agregados sin valores de negocio.
+2. Revisar resultados antes de considerar `001_roles_diseno_envios.sql` y `002_sincronizacion_offline.sql`. Ninguna modificación remota se ejecuta desde la aplicación ni como parte de esta implementación.
+
+| Comprobación | Resultado |
+|---|---|
+| `npm run check` | Aprobado: 0 errores y 0 advertencias. |
+| `npm run build` | Aprobado: compilación de producción generada correctamente. |
+| Apertura offline con la compilación de producción en `4173` | Comprobado en navegador automatizado después de una visita online; el Service Worker controló la página y el shell abrió tras recarga offline. |
+| Persistencia de IndexedDB y caché de ocho estilos | Comprobado: actualización de la DB local v1→v2 sin perder el catálogo; versión 2 con los cuatro almacenes indicados, ocho estilos y metadato `actualizadoEn`. |
+| Estado visual sin conexión | Comprobado: la aplicación mostró el aviso offline y la fecha del catálogo almacenado. En esta automatización `navigator.onLine` continuó `true` pese a que las solicitudes de red fallaron; el estado se actualizó a partir del resultado real de las solicitudes. |
+| Exclusión de respuestas privadas en Cache Storage | Comprobado en las cachés del Service Worker: no se encontraron rutas de Auth, diseños ni envíos. |
+| Recuperación de conexión | Comprobada al devolver la conectividad del navegador y recargar: la página y el catálogo volvieron a cargar en producción. |
+| Migración de diseños locales heredados | No ejercitada: el perfil de navegador de prueba no tenía diseños previos en `localStorage`; el código conserva el origen y verifica lectura. |
+| Encolado y recuperación tras recarga | Pendiente: requiere cuenta cliente real previamente validada. |
+| Sincronización, pérdida de respuesta e idempotencia en Supabase | Pendiente: requiere aplicar migraciones 001/002 y cuenta de prueba autorizada. |
+| Conflicto simultáneo y aislamiento entre usuarios | Pendiente: requiere dos sesiones/cuentas reales y migración 002. |
+
+No se inventan cuentas, escrituras remotas, resultados ni datos de participantes. Las pruebas que dependen de migraciones no aplicadas no se reportan como exitosas.
