@@ -329,7 +329,7 @@ El resultado esperado es `rol_authenticated = true`, `contexto_es_propietario = 
 
 Este bloque simula `auth.uid()` dentro de SQL Editor, bajo control de una sesión administrativa; **no** fabrica ni valida un JWT y no debe usarse desde la aplicación ni por una sesión cliente. No desactiva RLS, cambia permisos ni modifica datos de forma permanente.
 
-**Pago rechazado:** el responsable reportó que probó el diseño `Rechazado` con la tarjeta ficticia de rechazo. El módulo mostró el rechazo, limpió los campos y no cambió el estado del envío. La consulta de solo lectura en Supabase devolvió:
+**Pago rechazado (reporte previo):** se había informado que el diseño `Rechazado` probó la tarjeta ficticia de rechazo. El módulo mostró el rechazo, limpió los campos y no cambió el estado del envío. La consulta de solo lectura en Supabase devolvió:
 
 | Dato | Resultado informado |
 |---|---|
@@ -343,7 +343,7 @@ Este bloque simula `auth.uid()` dentro de SQL Editor, bajo control de una sesió
 | Referencia de pago | `NULL` |
 | Resultado | `rechazo_correcto = true` |
 
-Estos resultados fueron comunicados por el responsable; no se consultó Supabase directamente desde esta sesión. El resultado demuestra el manejo del rechazo simulado, no un intento de cobro real. Para reproducir la consulta de verificación, reemplaza el UUID del envío:
+Ese registro describe el estado inmediatamente después del rechazo en la verificación previa. En la validación de producción documentada más adelante se usó un envío preexistente ya aceptado y, tras observar el rechazo, una aprobación separada dejó ese mismo envío pagado. No representa un intento de cobro real. Para reproducir la consulta de verificación, reemplaza el UUID del envío:
 
 ```sql
 SELECT
@@ -361,7 +361,7 @@ JOIN public.disenos_corte AS d
 WHERE e.id_envio = '<UUID_DEL_ENVIO_DE_PRUEBA>'::uuid;
 ```
 
-Tras el rechazo, el resultado esperado es `Aceptado`, `Pendiente` y `NULL` en `monto_pagado`, `cupon_aplicado` y `referencia_pago`.
+Inmediatamente después de un rechazo y antes de cualquier aprobación posterior, el resultado esperado es `Aceptado`, `Pendiente` y `NULL` en `monto_pagado`, `cupon_aplicado` y `referencia_pago`.
 
 ## Publicación independiente en Render
 
@@ -387,32 +387,49 @@ En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la int
 
 ## Verificación y límites
 
+### Validación adicional en producción (2026-06-12)
+
+La prueba se hizo desde una sesión autenticada de cliente, en la aplicación publicada, sobre un envío preexistente de `Rechazado` que ya estaba `Aceptado` por Barbería El Patrón y tenía un costo de USD 10.00. No se creó un envío nuevo ni se repitió la aceptación o fijación del precio desde una cuenta de barbería.
+
+| Acción | Resultado observado |
+|---|---|
+| Tarjeta ficticia rechazada | La interfaz mostró el rechazo y limpió los campos. En ese momento el envío siguió `Aceptado`/`Pendiente`; no se llamó a la RPC de confirmación. |
+| Tarjeta ficticia aprobada y cupón | La RPC de confirmación respondió HTTP 200; el envío quedó `Pagado` por USD 9.00 con `BIENVENIDA10` y referencia `95706e69-49b8-4246-a7b7-1610c0dff342`. No hubo un cobro real. |
+| Persistencia | La lectura de solo lectura de Supabase respondió HTTP 200 y devolvió una fila para la referencia con el estado, monto y cupón esperados. Una recarga de la aplicación también respondió HTTP 200 y conservó `Pagado`. |
+| Repetición idempotente | Repetir la misma RPC con la misma referencia respondió HTTP 200 con el mismo estado y monto; la lectura posterior continuó mostrando una sola fila. |
+| Datos de tarjeta | El payload de confirmación solo incluyó `p_id_envio`, `p_referencia_pago` y `p_cupon`; no contenía campos de tarjeta. No se encontraron números ni nombres de campos de tarjeta en `localStorage`. |
+| Conversión y atribución | La lectura protegida por RLS respondió HTTP 200 y encontró la conversión asociada al envío, al cupón y a una fecha de conversión. La cuenta ya existía: su origen permaneció `no_disponible` y sin fecha de llegada; `?ref=tiktok` no reescribió la atribución histórica. |
+| Google Analytics | El consentimiento estaba desactivado; no se enviaron eventos a GA. |
+
+No se registraron tiempos de respuesta. Estos resultados no prueban un flujo nuevo cliente → barbería ni la aceptación/precio por una sesión de barbería, ni atribución nueva a TikTok. La simulación no procesa pagos reales.
+
 | Comprobación | Estado |
 |---|---|
-| `npm run check` de la aplicación principal | Aprobado durante la integración: cero errores y cero advertencias. |
-| `npm run build` de la aplicación principal | Aprobado en esta integración; Vite generó el build de producción. |
-| `npm --prefix modulo-pago run check` y `run build` | Aprobados para la reconciliación; el build genera `dist/index.html` y `dist/modulo-pago.js`. |
-| `npm --prefix modulo-pago test` | Aprobado: verifica aprobación/rechazo, elegibilidad, conexión, moneda, contrato de eventos, dos referencias UUID distintas, cupón válido e inválido, total y limpieza antes del procesamiento. Los datos sensibles no aparecen en los eventos ni en `localStorage`. |
+| `npm run check` de la aplicación principal | Aprobado en esta validación: cero errores y cero advertencias. |
+| `npm run build` de la aplicación principal | Aprobado en esta validación; Vite generó el build de producción. |
+| `npm run test:analitica` y `npm run test:tracking` | Aprobados: 3 pruebas de analítica y 3 de atribución/cupón. |
+| `npm --prefix modulo-pago test` | Aprobado: incluye TypeScript, build y comprobaciones de aprobación/rechazo, elegibilidad, conexión, moneda, eventos, referencias, cupón, total y limpieza de datos. |
 | Previews locales `4173` y `4174` | Verificados por HTTP en una comprobación anterior: ambas páginas y `modulo-pago.js` respondieron 200; el módulo permitió el origen `http://127.0.0.1:4173`. |
 | Referidos `?ref=tiktok` y `?ref=prueba` | Implementados: ambos ofrecen `BIENVENIDA10`; `?ref=prueba` muestra además un elemento visible con `data-cupon` antes del inicio de sesión. Pruebas unitarias comprueban el código, el origen normalizado y la persistencia de la primera llegada. |
-| Flujo manual cliente → aceptación de barbería → pago con cupón | Reportado por el responsable: envío `Mi corte R7` aceptado, costo USD 10.00, pago `Pagado` por USD 9.00 con `BIENVENIDA10` y referencia documentada arriba. |
-| Persistencia en Supabase | El responsable informa una fila para la referencia y `pago_correcto = true` en el SELECT de solo lectura. |
-| Repetición idempotente de la RPC | Verificada por SQL Editor en una transacción con `ROLLBACK`, según reporte del responsable: `filas_con_referencia = 1` y `pago_sigue_igual = true`. No se hizo repetición HTTP. |
-| Rechazo de tarjeta ficticia | Reportado por el responsable: el formulario mostró el rechazo y limpió los campos; el SELECT devolvió estado `Aceptado`/`Pendiente`, campos de pago nulos y `rechazo_correcto = true`. |
+| Flujo nuevo cliente → aceptación de barbería → pago | Parcial: se verificó el pago de un envío ya aceptado; no se hizo un nuevo envío ni se inició sesión como barbería en esta ronda. |
+| Persistencia en Supabase | Verificada directamente en producción: HTTP 200 y una fila para la referencia documentada en la sección anterior. |
+| Repetición idempotente de la RPC | Verificada por repetición HTTP de la misma referencia; devolvió HTTP 200 con el mismo pago y siguió habiendo una fila. |
+| Rechazo de tarjeta ficticia | Verificado en la interfaz: campos limpiados, sin RPC de confirmación y estado pendiente sin cambios en el momento del rechazo. Después, una aprobación separada pagó ese mismo envío. |
+| Tratamiento de datos de tarjeta | No se incluyeron campos de tarjeta en la RPC ni se hallaron datos de tarjeta en `localStorage`. |
+| Analítica externa | GA no se probó con consentimiento habilitado; permaneció desactivado y no se enviaron eventos. La conversión de Supabase sí se leyó mediante la ruta protegida por RLS. |
 | Indisponibilidad del microfrontend | Al reportarse el error de carga, los puertos 4173 y 4174 no aceptaban conexiones. La variable `VITE_MODULO_PAGO_URL` estaba presente y coincidía con el recurso local esperado; se reiniciaron ambos previews. La recuperación se verificó por HTTP y CORS en esta sesión. |
 | Visualización de `Pagado` en una cuenta barbería | No se reportó una comprobación del estado pagado desde esa cuenta. |
 | CORS y URL pública de Render | Comprobados: el header coincide con el origen principal, `fetch` responde y el custom element se importa desde la app. |
 | Demo de pago pública con datos ficticios | Aprobación, rechazo, cupón y limpieza de campos comprobados; no equivale a una confirmación de pago en Supabase. |
-| Pago integrado en una sesión de cliente | Pendiente en esta ronda: el navegador de producción no tenía una sesión Auth. |
 | Auditoría axe de la interfaz nueva | Pendiente de ejecutar la auditoría con navegador/auditoría configurada. |
 
-Las migraciones 001–004, la persistencia, la repetición idempotente mediante SQL y el rechazo de tarjeta se reportaron aplicadas/verificadas manualmente. La repetición idempotente HTTP no se realizó. Ninguno de estos resultados representa un cobro real.
+Las migraciones 001–004 se reportaron aplicadas previamente. La comprobación idempotente mediante SQL corresponde a una verificación anterior; en esta ronda también se repitió la misma RPC por HTTP y se observó HTTP 200 con una sola fila persistida. Ninguno de estos resultados representa un cobro real.
 
 ### Capturas de evidencia
 
-Se revisó recursivamente `docs/hito3/capturas/`: solo existe el marcador `.gitkeep`; no hay capturas disponibles en el repositorio. Por tanto, todas las evidencias siguientes siguen faltando y se indican los nombres exactos sugeridos:
+No se guardaron capturas válidas de esta ronda. Los intentos de `pago-01-confirmacion-cliente.png` y `pago-04-rechazo-tarjeta-ficticia.png` resultaron en imágenes en blanco, por lo que no se consideran evidencia ni se publican. Las capturas legibles del rechazo y del estado pagado siguen pendientes.
 
-Guardar las capturas localmente, sin incluir credenciales, correos, encabezados de autorización ni datos de tarjeta:
+Cuando se capturen, no incluir credenciales, correos, encabezados de autorización ni datos de tarjeta:
 
 - `pago-00-aceptacion-barberia.png` — envío `Mi corte R7` aceptado en el panel de barbería.
 - `pago-01-confirmacion-cliente.png` — estado `Pagado`, monto USD 9.00, cupón y referencia en la cuenta de Carlos.
