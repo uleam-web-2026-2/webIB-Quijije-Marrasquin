@@ -1,20 +1,20 @@
 # Hito 3 — Corte Ideal
 
-> Estado de esta hoja: actualizado con resultados reales de pago, pruebas multimodales del asistente, sincronización offline y resolución sintética de conflicto. El 504 se reconcilió en el cliente; el origen del retraso del gateway no quedó confirmado.
+> Estado de esta hoja: conserva los resultados anteriores de pago, Gemini y sincronización; el 504 se reconcilió en el cliente, aunque no se confirmó la causa del retraso del gateway. Este bloque añade privacidad, analítica opcional y preparación de publicación. La aplicación y el módulo todavía no están desplegados; Auth, CORS y Open Graph aún requieren comprobación remota.
 
 ## 1. Direcciones y acceso
 
 | Recurso | Dirección/forma de acceso | Estado |
 |---|---|---|
 | Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
-| Aplicación publicada | Dirección HTTPS, dominio y proceso de despliegue. | Pendiente; no hay una URL pública ni configuración de hosting documentada. |
+| Aplicación publicada | Blueprint `render.yaml`; dominio HTTPS previsto `https://corte-ideal-web.onrender.com`. | Preparada, no desplegada ni comprobada públicamente. El módulo separado y su CORS están definidos en el Blueprint. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
 | Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El responsable informa que 001–004 están aplicadas y que el SELECT del pago devolvió una fila con `pago_correcto = true`. No se imprimieron credenciales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Se reportaron pruebas con la cuenta cliente de Carlos y una cuenta independiente de prueba vinculada al perfil de barbería existente. No se publican correos ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
 | Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente, flujo remoto con persistencia, idempotencia SQL y rechazo reportados. No se hizo replay HTTP. URL pública y CORS de producción pendientes. |
 | Asistente | Supabase Edge Function autenticada que usa Gemini para proponer campos desde texto, fotografía o audio. | Función desplegada y las tres modalidades probadas en navegador con contenido sintético. Se aplicó, modificó y guardó explícitamente una propuesta de texto; imagen y audio se revisaron sin guardar. Ver §6 y `docs/hito3/asistente-ia.md`. |
 
-No usar una dirección local como URL de entrega. Antes de publicar, definir el dominio, configurar HTTPS, confirmar correo y preparar política de privacidad y metadatos Open Graph.
+No usar una dirección local como URL de entrega. Antes de presentar la aplicación, desplegar y verificar el Blueprint, confirmar correo en Supabase, configurar el contacto de privacidad y validar los metadatos Open Graph en el dominio final.
 
 ### Acciones manuales de Supabase pendientes
 
@@ -178,16 +178,16 @@ El flujo de producto que se desea medir es:
 5. Aceptación o rechazo.
 6. Inicio de pago simulado elegible y resultado.
 
-`BIENVENIDA10` se conserva cuando la URL contiene `ref=tiktok` y se aplica en el módulo de pago simulado elegible. No hay embudo conectado ni analítica externa. Los eventos, métricas, consentimiento/aviso, minimización de datos y herramienta se decidirán antes de instrumentar seguimiento. No se deben cargar cuentas, identificadores, resultados ni cifras ficticias en este documento.
+`BIENVENIDA10` se conserva cuando la URL contiene `ref=tiktok` y se aplica en el módulo de pago simulado elegible; el elemento Lit expone el código mediante `data-cupon` sin cambiar el atributo funcional `cupon`. Se implementaron eventos GA4 opcionales, con consentimiento explícito, fecha UTC ISO y campos mínimos; el script externo no se carga hasta consentimiento y un ID válido. El ID no está configurado, por lo que la analítica no está activa en este checkout. La fuente original de la rúbrica y sus nombres exactos de eventos/fechas no están en el repositorio: cotejar antes de afirmar cumplimiento literal. No registrar cuentas, identificadores ni resultados de participantes inexistentes.
 
 ## 8. Recuadro de cumplimiento
 
 | Criterio | Estado a la fecha de esta preparación |
 |---|---|
 | Producto terminado, conservando el trabajo previo | Parcial: Auth, perfiles/roles, diseños y envíos remotos se implementaron; 001/002 se reportaron aplicadas. Faltan pruebas reales de extremo a extremo. Persisten los flujos locales heredados. |
-| Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Pendiente: no hay publicación o política documentada; la confirmación requiere configuración en Supabase y validación antes del despliegue. |
-| Pruebas con cinco usuarios fuera del curso | Pendiente: existe guion preliminar en [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md); no hay participantes ni resultados registrados. |
-| Cupón, embudo y analítica externa | Parcial: cupón BIENVENIDA10 implementado en la ruta referida; embudo y analítica externa pendientes. |
+| Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Parcial: metadatos, imagen social y aviso implementados; Blueprint Render listo pero no desplegado. Confirmación de correo y redirect URLs requieren configuración/verificación en Supabase. |
+| Pruebas con cinco usuarios fuera del curso | Pendiente: [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md) contiene tres tareas, consentimiento y plantillas vacías; no hay participantes, respuestas ni resultados. Los anexos originales no están disponibles para cotejo. |
+| Cupón, embudo y analítica externa | Parcial: `ref=tiktok`, BIENVENIDA10 y `data-cupon` existentes/integrados; GA4 está implementado de forma opcional, pero no configurado ni verificado con un ID real. Los nombres exactos del anexo no se pueden certificar sin la rúbrica fuente. |
 | Operación offline con IndexedDB, sync y conflictos | Parcial: migración localStorage→IndexedDB comprobada en preview aislado y no hubo alertas de IndexedDB en la recarga autenticada. Se confirmó una sincronización real de diseño sintético; la prueba concurrente quedó pendiente por `upstream request timeout`. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript e integración compilados localmente; flujo remoto, persistencia, idempotencia SQL y rechazo reportados. Replay HTTP, URL pública y CORS Render pendientes; contrato oficial en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |

@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: corte-ideal-web
+    runtime: static
+    branch: hito3-pago
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: VITE_MODULO_PAGO_URL
+        value: https://corte-ideal-pago.onrender.com/modulo-pago.js
+      - key: VITE_GA_MEASUREMENT_ID
+        sync: false
+      - key: VITE_PRIVACY_CONTACT_EMAIL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: corte-ideal-pago
+    runtime: static
+    branch: hito3-pago
+    rootDir: modulo-pago
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+    headers:
+      - path: /modulo-pago.js
+        name: Access-Control-Allow-Origin
+        value: https://corte-ideal-web.onrender.com
+      - path: /modulo-pago.js
+        name: Access-Control-Allow-Methods
+        value: GET, HEAD, OPTIONS

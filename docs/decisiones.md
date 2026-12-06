@@ -97,4 +97,10 @@ La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la
 
 ### Decisiones aún abiertas
 
-No se fijan herramienta de analítica externa, métricas definitivas, privacidad/retención, dirección de producción ni conclusiones de usabilidad sin implementación o pruebas reales. Estas decisiones se revisarán antes de publicar y el guion de participantes se finalizará antes de cualquier prueba.
+**Privacidad y analítica:** se implementó en la aplicación un aviso con los seis apartados solicitados, consentimiento opcional de contacto y preferencia de Google Analytics controlada por consentimiento explícito. El consentimiento de contacto se almacena en `user_metadata` de Supabase Auth con fecha ISO y se puede retirar desde la cuenta. GA4 solo se carga si existe un ID válido y la persona lo acepta; el ID y el correo de privacidad no están configurados en este checkout. La integración omite identificadores, correos y texto libre. Los detalles de proveedores y sus condiciones deben revisarse antes de producción.
+
+**Embudo:** se conserva el cupón existente para `ref=tiktok` y se añade `data-cupon` al elemento del microfrontend, sin cambiar su contrato. El registro de eventos usa nombres de proyecto y fecha/hora UTC ISO; la rúbrica original y sus anexos no están presentes en el repositorio para cotejar una nomenclatura oficial. No afirmar cumplimiento literal de eventos/fechas hasta verificar el archivo fuente.
+
+**Publicación:** `render.yaml` prepara dos sitios estáticos independientes para la aplicación y el módulo de pago, con HTTPS esperado de Render y CORS del módulo limitado al origen principal predeterminado. El Blueprint no está desplegado; las URL públicas, secretos de configuración no presentes en el checkout, dominios y CORS real deben validarse al desplegar.
+
+**Pruebas con participantes:** el guion actualizado define tres tareas, consentimiento y tablas vacías para cinco códigos reservados y SUS. No hay personas reclutadas, consentimientos recibidos ni respuestas registradas. El texto exacto de los anexos A/B de la rúbrica no está disponible en el repositorio; cotejar antes de administrar el cuestionario o iniciar un estudio.
