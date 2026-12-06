@@ -77,7 +77,11 @@ La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la
 
 **Decisión:** integrar Gemini mediante una Supabase Edge Function. La clave se mantendrá en secretos del servidor, nunca en el bundle del cliente. El asistente orientará la personalización y no alterará datos de negocio sin confirmación explícita.
 
-**Estado:** decisión de arquitectura; función, contrato, límites, controles de privacidad y pruebas pendientes.
+**Estado:** la integración local está implementada mediante `supabase/functions/asistente/` y el modelo estable `gemini-4-hydrogen`, documentado para texto, imagen y audio. La función valida JWT y perfil cliente, lee el catálogo público de estilos, limita contenido/tamaño y valida contra listas cerradas la respuesta JSON; no usa `service_role`, no escribe diseños ni almacena archivos. La solicitud a Interactions API usa `store: false` y medios inline. En la aplicación, la persona revisa, aplica o descarta la propuesta; los valores aplicados no se guardan automáticamente como borrador offline y solo pasan por los controles explícitos existentes. Hay pruebas automatizadas con respuestas simuladas, no llamadas reales. Quedan pendientes configurar los secretos/orígenes, desplegar la Edge Function y validar cada modalidad con una clave autorizada. El aviso visible informa sobre los datos enviados y distingue los términos de uso gratuito y de pago; `store: false` no se presenta como garantía de retención cero. La función falla cerrada ante la falta de autenticación, conexión o configuración, y el formulario manual permanece disponible.
+
+**Consecuencia:** la función necesita el RPC de solo lectura `hito3_obtener_mi_cliente()` ya existente y lectura pública de `estilos_base`. Los nombres de los catálogos enumerados en el servidor se contrastan con las opciones del formulario mediante pruebas para evitar divergencias. Sin despliegue no se puede afirmar que el modelo, la cuota, la facturación ni el tratamiento de datos del proyecto estén verificados.
+
+**Privacidad:** el navegador envía a Supabase el texto o archivo seleccionado; la Edge Function reenvía a Gemini solo la entrada y los nombres de estilos necesarios, sin identidad ni credenciales. No se usa Files API ni se guardan los archivos en tablas o Storage. Las condiciones del proveedor dependen del servicio gratuito/de pago y de sus términos vigentes; revisar el aviso en la aplicación y `docs/hito3/asistente-ia.md` antes de habilitar para usuarios.
 
 ### Roles, perfiles y permisos
 

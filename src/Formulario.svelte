@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AsistenteIA from './AsistenteIA.svelte';
   import {
     diseñoVacio,
     diseñosLaterales,
@@ -13,6 +14,10 @@
     type DiseñoCorte,
   } from './lib/diseños';
   import type { DisenoCorte as DisenoCorteSupabase, EstiloBase } from './tipos';
+  import {
+    aplicarPropuestaAsistente,
+    type PropuestaAsistente,
+  } from './lib/asistenteContrato';
   import {
     guardarBorradorOffline,
     obtenerBorradorOffline,
@@ -48,6 +53,8 @@
     nombreClienteAutenticado,
     propietarioBorradorOffline,
     puedeGuardarSupabase,
+    puedeUsarAsistente,
+    asistenteConConexion,
     versionFormulario,
     estilosBaseDisponibles,
     cargandoEstilos,
@@ -60,6 +67,8 @@
     nombreClienteAutenticado: string;
     propietarioBorradorOffline: string | null;
     puedeGuardarSupabase: boolean;
+    puedeUsarAsistente: boolean;
+    asistenteConConexion: boolean;
     versionFormulario: number;
     estilosBaseDisponibles: EstiloBase[];
     cargandoEstilos: boolean;
@@ -92,6 +101,7 @@
   let ultimaVersionFormulario = 0;
   let propietarioBorradorCargado: string | null = null;
   let huboPropietarioAutenticado = false;
+  let propuestaAsistenteSinGuardar = false;
 
   function esOpcion<T extends readonly string[]>(valor: unknown, opciones: T): valor is T[number] {
     return typeof valor === 'string' && opciones.includes(valor);
@@ -186,6 +196,7 @@
       omitirPersistenciaBorrador = false;
       return;
     }
+    if (propuestaAsistenteSinGuardar) return;
 
     if (propietarioBorradorOffline) {
       huboPropietarioAutenticado = true;
@@ -219,6 +230,7 @@
     const propietarioId = propietarioBorradorOffline;
     if (!propietarioId) {
       if (huboPropietarioAutenticado) {
+        propuestaAsistenteSinGuardar = false;
         formulario = diseñoVacio();
         idEdicionSupabase = null;
         idEdicion = null;
@@ -229,6 +241,7 @@
     if (!borradorListo || propietarioBorradorCargado === propietarioId) return;
     let cancelado = false;
     huboPropietarioAutenticado = true;
+    propuestaAsistenteSinGuardar = false;
     formulario = diseñoVacio();
     idEdicionSupabase = null;
     idEdicion = null;
@@ -254,6 +267,7 @@
   $effect(() => {
     const disenoRemoto = disenoSupabaseSeleccionado;
     if (disenoRemoto) {
+      propuestaAsistenteSinGuardar = false;
       const estilo = estilosBaseDisponibles.find(
         (opcion) => opcion.id_estilo === disenoRemoto.id_estilo,
       );
@@ -282,6 +296,7 @@
 
     const diseño = diseñoSeleccionado;
     if (diseño) {
+      propuestaAsistenteSinGuardar = false;
       formulario = {
         cliente: diseño.cliente,
         nombreDiseño: diseño.nombreDiseño,
@@ -306,6 +321,7 @@
       versionFormulario !== ultimaVersionFormulario ||
       idEdicionSupabase !== null
     ) {
+      propuestaAsistenteSinGuardar = false;
       formulario = diseñoVacio();
       idEdicionSupabase = null;
       idEdicion = null;
@@ -320,6 +336,13 @@
 
   function campoInvalido(valor: string): boolean {
     return intentoGuardar && !valor.trim();
+  }
+
+  function aplicarPropuesta(propuesta: PropuestaAsistente): void {
+    propuestaAsistenteSinGuardar = true;
+    formulario = aplicarPropuestaAsistente(formulario, propuesta);
+    mensaje = '';
+    esError = false;
   }
 
   function caracteristicaInvalida(valor: string): boolean {
@@ -377,11 +400,13 @@
     intentoFinalizar = false;
     if (finalizar) {
       limpiarBorradorSesion();
+      propuestaAsistenteSinGuardar = false;
       formulario = diseñoVacio();
       idEdicion = null;
       mensaje = 'Diseño finalizado correctamente. Ya está preparado para enviarse.';
     } else {
       limpiarBorradorSesion();
+      propuestaAsistenteSinGuardar = false;
       formulario = {
         cliente: resultado.diseño.cliente,
         nombreDiseño: resultado.diseño.nombreDiseño,
@@ -443,6 +468,7 @@
       intentoGuardar = false;
       intentoGuardarSupabase = false;
       await limpiarBorradorPersistido();
+      propuestaAsistenteSinGuardar = false;
       mensaje = finalizar
         ? 'Diseño finalizado correctamente en Supabase.'
         : resultado.estadoLocal === 'pendiente'
@@ -465,6 +491,13 @@
   <h2 id="titulo-formulario-diseno">
     {idEdicion ? 'Editar diseño' : 'Crear un diseño'}
   </h2>
+
+  <AsistenteIA
+    {puedeUsarAsistente}
+    conConexion={asistenteConConexion}
+    {estilosBaseDisponibles}
+    onAplicar={aplicarPropuesta}
+  />
 
   <form onsubmit={enviarFormulario} novalidate>
     <div class="campo-formulario">

@@ -1763,6 +1763,8 @@
       nombreClienteAutenticado={sesionCorteIdeal.nombre}
       propietarioBorradorOffline={propietarioBorradorOffline}
       puedeGuardarSupabase={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil}
+      puedeUsarAsistente={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil && !sesionSinValidarOffline}
+      asistenteConConexion={!sinConexion && navigator.onLine}
       versionFormulario={versionFormulario}
       estilosBaseDisponibles={estilosBaseDisponibles}
       cargandoEstilos={cargandoEstilos}
@@ -2510,6 +2512,29 @@
   </main>
 
   <footer class="pie">
+    <section id="aviso-privacidad-ia" class="aviso-privacidad-ia" aria-labelledby="titulo-aviso-privacidad-ia">
+      <h2 id="titulo-aviso-privacidad-ia">Inteligencia artificial</h2>
+      <p>
+        Si solicitas una propuesta, tu descripción o el archivo elegido (fotografía o audio) y los nombres
+        de estilos disponibles se envían a Google Gemini a través de una Supabase Edge Function para
+        sugerir campos de personalización. La aplicación no adjunta a Gemini tu nombre, el identificador
+        de cuenta/diseño, el nombre del archivo ni credenciales; cualquier dato que incluyas en el texto,
+        la imagen o el audio sí se transmite. Corte Ideal no guarda los archivos en su base de datos ni en
+        almacenamiento; se procesan temporalmente en memoria. La solicitud a Gemini pide modo sin estado
+        (<code>store: false</code>), lo que no determina por sí solo todos los tratamientos o plazos del proveedor.
+      </p>
+      <p>
+        El uso gratuito de Gemini API puede permitir que Google use entradas y respuestas para mejorar
+        sus productos y que revisores humanos las procesen; el uso de pago tiene condiciones distintas.
+        Consulta los
+        <a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noreferrer">
+          términos vigentes de Gemini API
+        </a>
+        y verifica el nivel del proyecto antes de enviar información. No incluyas datos sensibles ni
+        fotografías o audios de otras personas sin autorización. La propuesta es orientativa: revísala,
+        modifícala o descártala; solo se guarda cuando usas explícitamente los controles existentes.
+      </p>
+    </section>
     <p>Corte Ideal · Diseña tu propio estilo</p>
     <p>Tu estilo, descrito con tus propias preferencias.</p>
   </footer>
