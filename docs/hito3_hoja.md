@@ -8,17 +8,17 @@
 |---|---|---|
 | Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
 | Aplicación publicada | Dirección HTTPS, dominio y proceso de despliegue. | Pendiente; no hay una URL pública ni configuración de hosting documentada. |
-| Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El catálogo público de barberías respondió en la comprobación del preview. Según confirmación del responsable, 001/002 se ejecutaron manualmente; 003 está pendiente. No se imprimieron credenciales. |
+| Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El servicio Auth respondió y una RPC anónima fue rechazada por permisos. Según confirmación del responsable, 001/002/003 se ejecutaron manualmente; 004 correctiva está pendiente. No se imprimieron credenciales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Implementado en el cliente; 001/002 se reportaron aplicadas. Confirmación por correo, redirecciones permitidas, plantilla de Auth y pruebas con cuentas reales requieren configuración/validación manual. No se publican cuentas ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
-| Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente. URL pública, CORS de producción y migración 003 pendientes. |
+| Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente. URL pública, CORS de producción, migración 004 y pruebas remotas autorizadas pendientes. |
 | Asistente | Futuro endpoint de Supabase Edge Function que utilizará Gemini. | Pendiente; no existe función ni endpoint. |
 
 No usar una dirección local como URL de entrega. Antes de publicar, definir el dominio, configurar HTTPS, confirmar correo y preparar política de privacidad y metadatos Open Graph.
 
 ### Acciones manuales de Supabase pendientes
 
-1. Las migraciones 001 y 002 se reportaron como ejecutadas manualmente en Supabase; no volver a ejecutarlas. Revisar y, si el preflight es correcto, ejecutar únicamente `docs/hito3/migraciones/003_pago_simulado.sql` desde SQL Editor. No ejecutar SQL automáticamente desde el cliente.
+1. Las migraciones 001, 002 y 003 se reportaron como ejecutadas manualmente en Supabase; no volver a ejecutarlas. Revisar y ejecutar únicamente `docs/hito3/migraciones/004_corregir_ambiguedad_usuario_id.sql` desde SQL Editor. No ejecutar SQL automáticamente desde el cliente.
 2. En Auth, habilitar confirmación de correo y agregar las URLs locales/de producción que correspondan a los redirect URLs permitidos; verificar las plantillas de confirmación y recuperación.
 3. Para una cuenta de barbería, crear/confirmar la cuenta Auth y asociarla administrativamente a una fila real de `barberias`. Como el trigger crea primero el perfil cliente, desvincular ese `usuario_id` con `UPDATE clientes SET usuario_id = NULL` (sin eliminar filas) antes de asignar el usuario a la barbería. Verificar que ambas asignaciones afecten exactamente una fila y que la cuenta tenga un único rol.
 4. Configurar un costo real únicamente tras confirmarlo con el negocio; no se asigna un importe ficticio. Si queda `NULL`, el envío no será elegible para pago.
@@ -36,7 +36,7 @@ No usar una dirección local como URL de entrega. Antes de publicar, definir el 
 | Envío | Envía un diseño remoto Finalizado a una barbería; RPC aplica propiedad, estado e idempotencia. Muestra los estados remotos del cliente. | `enviarDisenoABarberia()`, RPC `hito3_enviar_diseno_a_barberia()`, `obtenerEnviosCliente()`; `envios_diseno`. | Código implementado; 001/002 se reportaron aplicadas. Prueba manual con roles reales pendiente. El envío local heredado continúa almacenándose solo en el navegador. |
 | Panel de barbería | Consulta solicitudes asociadas a la barbería autenticada y permite aceptar/rechazar solo las recibidas. | `obtenerEnviosBarberia()`, RPC `hito3_responder_envio()`; `envios_diseno`, `disenos_corte`, `clientes`. | Código implementado; 001/002 se reportaron aplicadas. Perfil administrativo único y prueba real pendientes. La demostración local previa se conserva separada. |
 | Guardar/actualizar sin conexión | Guardar localmente un borrador de diseño del cliente; la operación pendiente se sincroniza al recuperar conexión y al iniciar sesión. | IndexedDB `corte-ideal-offline`, almacenes `disenos`, `borradores`, `operaciones`, `metadatos`; RPC `hito3_sincronizar_diseno()`. | Persistencia local y cola implementadas. Según confirmación del responsable, 001/002 se ejecutaron manualmente; las pruebas remotas y de concurrencia siguen pendientes. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
-| Pago | Simular el pago solo para un envío aceptado, con costo mayor que cero y conexión; RPC calcula y confirma el resultado. | Microfrontend Lit `modulo-pago`; RPC `hito3_confirmar_pago_simulado()`. | Módulo e integración implementados; 003, validación remota y URL pública pendientes. Ver §5 y `docs/hito3/pago-simulado.md`. |
+| Pago | Simular el pago solo para un envío aceptado, con costo mayor que cero y conexión; RPC calcula y confirma el resultado. | Microfrontend Lit `modulo-pago`; RPC `hito3_confirmar_pago_simulado()`. | Módulo e integración implementados; 003 se reportó aplicada. Migración correctiva 004, validación remota y URL pública pendientes. Ver §5 y `docs/hito3/pago-simulado.md`. |
 | Asistente | Ayuda para describir o personalizar un corte. | Gemini a través de Supabase Edge Function. | Pendiente. Ver §6. |
 
 El modelo anterior de citas descrito en la documentación histórica no pertenece al producto actual. Corte Ideal no gestiona citas, reservas, calendarios ni horarios.
@@ -70,7 +70,7 @@ La diferencia entre la matriz original de Hito 2 y la política posterior de act
 | Barbería autenticada | `clientes`, `disenos_corte` | Solo clientes/diseños relacionados con sus envíos | No | No | No |
 | Barbería autenticada | `envios_diseno` | Envíos destinados a su perfil | No | Respuesta solo por RPC `hito3_responder_envio()` y solo desde `Recibido` | No |
 
-La migración 003 propuesta no concede escritura directa sobre `envios_diseno`: la confirmación simulada del pago se solicita únicamente mediante `hito3_confirmar_pago_simulado()`, que valida identidad, rol cliente y propiedad. Su ejecución sigue pendiente.
+La migración 003 no concede escritura directa sobre `envios_diseno`: la confirmación simulada del pago se solicita únicamente mediante `hito3_confirmar_pago_simulado()`, que valida identidad, rol cliente y propiedad. El responsable informa que 003 ya se aplicó. La migración 004 corrige el SQLSTATE 42702 en las RPC de envío y respuesta de 001 sin cambiar permisos ni RLS; queda pendiente de aplicación manual.
 
 Esta tabla expresa el diseño de `001_roles_diseno_envios.sql`; el responsable informó que la migración se ejecutó manualmente. No sustituye una inspección remota ni la validación con cuentas autorizadas.
 
@@ -95,7 +95,7 @@ La operación offline es **guardar o actualizar un diseño de corte del cliente 
 
 La capa local, los borradores por usuario, la persistencia de diseños y la cola ya están implementados. El cliente no presenta un cambio como guardado en Supabase antes de confirmación. Según confirmación del responsable, las migraciones 001 y 002 se ejecutaron manualmente y devolvieron `Success. No rows returned`; no se repitieron ni se verificaron de forma independiente en este bloque. Por ello, la sincronización real, la idempotencia en PostgreSQL, el conflicto entre dos sesiones y la prueba de respuesta perdida siguen sin validación de extremo a extremo.
 
-No volver a ejecutar 001 ni 002. Para un nuevo diagnóstico de solo lectura, `docs/hito3/migraciones/diagnostico_solo_lectura.sql` puede ejecutarse desde Supabase SQL Editor; la migración 003 también contiene preflight y está pendiente de aplicación. No se ejecutó ninguna modificación remota desde esta implementación. Los resultados locales de las pruebas y sus limitaciones se registran en `docs/hito3/sincronizacion-offline.md`.
+No volver a ejecutar 001, 002 ni 003. Para un nuevo diagnóstico de solo lectura, `docs/hito3/migraciones/diagnostico_solo_lectura.sql` puede ejecutarse desde Supabase SQL Editor. La corrección de las RPC está en `docs/hito3/migraciones/004_corregir_ambiguedad_usuario_id.sql` y requiere aplicación manual. Los resultados locales de las pruebas y sus limitaciones se registran en `docs/hito3/sincronizacion-offline.md`.
 
 ## 5. El contrato del módulo de pago
 
@@ -154,7 +154,7 @@ interface PagoRechazadoDetail {
 - Cupón `BIENVENIDA10`: descuento del 10 % sobre el costo del servicio.
 - Solo puede iniciarse pago online para un envío que ya esté `Aceptado` por la barbería y tenga costo mayor que cero.
 - `Pagado` será un estado del pago, separado de los estados de envío `Recibido`, `Aceptado` y `Rechazado`. Solo el evento exitoso validado podrá producir el cambio a `Pagado`; no habrá selector ni botón para escogerlo manualmente.
-- La migración 001 agrega costo de servicio nullable y estado de pago `Pendiente`/`Pagado`, y captura el costo cuando la barbería acepta. Según confirmación del responsable, 001 se ejecutó manualmente; esta implementación no repite ese SQL. El microfrontend Lit y la integración se han implementado; la migración 003 y la confirmación server-side siguen pendientes de ejecución. La simulación del cliente no es un cobro y no debe considerarse evidencia de pago real.
+- La migración 001 agrega costo de servicio nullable y estado de pago `Pendiente`/`Pagado`, y captura el costo cuando la barbería acepta. Según confirmación del responsable, 001/002/003 ya se ejecutaron manualmente; esta implementación no los repite. La prueba de envío identificó SQLSTATE 42702 por el nombre ambiguo `usuario_id` en las RPC de envío/respuesta. La migración correctiva 004 está pendiente de aplicación manual; después deben completarse las pruebas autorizadas de envío, aceptación y pago. La simulación del cliente no es un cobro y no debe considerarse evidencia de pago real.
 - La aplicación principal nunca envía el monto del evento al RPC como importe autorizado: Supabase vuelve a comprobar usuario, rol, propiedad, estado, costo, cupón e idempotencia, y calcula el importe final. El módulo no emite ni persiste número, vencimiento o código de seguridad.
 
 ## 6. El asistente con IA
@@ -185,7 +185,7 @@ El flujo de producto que se desea medir es:
 | Pruebas con cinco usuarios fuera del curso | Pendiente: existe guion preliminar en [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md); no hay participantes ni resultados registrados. |
 | Cupón, embudo y analítica externa | Parcial: cupón BIENVENIDA10 implementado en la ruta referida; embudo y analítica externa pendientes. |
 | Operación offline con IndexedDB, sync y conflictos | Parcial: IndexedDB, borradores por cuenta, cola, mensajes y protección de versión implementados. 001/002 se reportaron aplicadas; sincronización remota y conflictos reales requieren pruebas autorizadas. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
-| Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript e integración compilados localmente. Migración 003, pruebas remotas, URL pública y CORS Render pendientes; contrato oficial en §5. |
+| Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript e integración compilados localmente. Migración correctiva 004, pruebas remotas, URL pública y CORS Render pendientes; contrato oficial en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |
 | Gemini mediante Edge Function | Pendiente; decisión documentada en §6. |
 | Decisiones técnicas | Parcial: decisiones de preparación en [`decisiones.md`](./decisiones.md); las que dependen de implementación/usuarios quedan pendientes. |
@@ -196,6 +196,6 @@ El flujo de producto que se desea medir es:
 ### Referencias heredadas
 
 - Contrato de datos, vistas y matriz original de Hito 2: [`hito2_hoja.md`](./hito2_hoja.md).
-- Esquema base del Hito 3: [`hito3/esquema.sql`](./hito3/esquema.sql), derivado del esquema Hito 2. 001/002 se reportaron ejecutadas manualmente; 003 sigue pendiente y no se ha ejecutado.
+- Esquema base del Hito 3: [`hito3/esquema.sql`](./hito3/esquema.sql), derivado del esquema Hito 2. 001/002/003 se reportaron ejecutadas manualmente; 004 correctiva está pendiente de ejecución.
 - Decisiones anteriores y nuevas: [`decisiones.md`](./decisiones.md).
 - Evidencia histórica S13, sin alteraciones: [`S13/`](./S13/).
