@@ -220,5 +220,22 @@ real de usuarios.
   pruebas y capturas anteriores de este documento son evidencia histórica y no
   se presentan como verificación de la versión recién publicada. Para
   continuar, hace falta una sesión autorizada de Google AI Studio para leer la
-  cuota activa y confirmación explícita antes de persistir un nuevo diseño
-  sintético en producción.
+  cuota activa.
+
+### Revisión de cuota gratuita (6 de diciembre de 2026, 15:44 -05:00)
+
+- Se volvió a abrir AI Studio en el navegador; sigue mostrando el formulario
+  de inicio de sesión y no presenta los límites del proyecto. La cuota gratuita
+  activa y cualquier facturación vinculada no pudieron comprobarse.
+- El resumen de Supabase indica cero invocaciones desde el último despliegue y
+  ningún error posterior. La alerta de uso elevado de CPU a nivel de proyecto
+  continúa visible.
+- El usuario autorizó aplicar, editar y guardar un diseño sintético de prueba,
+  y solicitó expresamente no generar cargos. No se envió ninguna solicitud
+  Gemini ni se escribió un diseño mientras no se pueda confirmar la cuota
+  gratuita disponible.
+- Siguen pendientes las 15 solicitudes reales, sus estados HTTP y tiempos, la
+  verificación de guardado posdespliegue y capturas nuevas. Para ejecutarlas
+  hace falta iniciar sesión en AI Studio desde el navegador compartido, revisar
+  los límites del proyecto y continuar solo si hay cuota gratuita suficiente;
+  no se debe compartir contraseña, código de verificación ni API key.
