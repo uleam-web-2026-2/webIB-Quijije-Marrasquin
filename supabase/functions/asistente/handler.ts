@@ -7,7 +7,7 @@ import {
 } from './contract.ts';
 
 const maxRequestBytes = 12 * 1024 * 1024;
-const modeloGemini = 'gemini-4-hydrogen';
+const modeloGemini = 'gemini-3.6-flash';
 const origenesLocales = [
   'http://127.0.0.1:4173',
   'http://localhost:4173',
@@ -37,6 +37,109 @@ class ErrorAsistente extends Error {
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+function extraerTextoGemini(valor: unknown): string | null {
+  if (!esObjeto(valor) || valor.status !== 'completed' || !Array.isArray(valor.steps)) {
+    return null;
+  }
+
+  const fragmentos: string[] = [];
+  for (const paso of valor.steps) {
+    if (!esObjeto(paso) || paso.type !== 'model_output' || !Array.isArray(paso.content)) {
+      continue;
+    }
+    for (const contenido of paso.content) {
+      if (
+        esObjeto(contenido) &&
+        contenido.type === 'text' &&
+        typeof contenido.text === 'string'
+      ) {
+        fragmentos.push(contenido.text);
+      }
+    }
+  }
+
+  return fragmentos.length > 0 ? fragmentos.join('') : null;
+}
+
+function resumirErrorGemini(valor: unknown): {
+  upstreamCode: string;
+  messageCategory: string;
+  topLevelKeys: string[];
+  errorKeys: string[];
+  fieldPaths: string[];
+} {
+  if (!esObjeto(valor)) {
+    return {
+      upstreamCode: 'unknown',
+      messageCategory: 'unknown',
+      topLevelKeys: [],
+      errorKeys: [],
+      fieldPaths: [],
+    };
+  }
+
+  const error = esObjeto(valor.error) ? valor.error : null;
+  const codigo = error?.status;
+  const codigoNumerico = error?.code;
+  const upstreamCode = typeof codigo === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(codigo)
+    ? codigo
+    : typeof codigo === 'string' && /^\d{3}$/.test(codigo)
+    ? `HTTP_${codigo}`
+    : typeof codigoNumerico === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(codigoNumerico)
+    ? codigoNumerico
+    : typeof codigoNumerico === 'string' && /^\d{3}$/.test(codigoNumerico)
+    ? `HTTP_${codigoNumerico}`
+    : typeof codigoNumerico === 'number' && Number.isInteger(codigoNumerico)
+    ? `HTTP_${codigoNumerico}`
+    : 'unknown';
+  const mensaje = typeof error?.message === 'string' ? error.message.toLowerCase() : '';
+  const messageCategory = /api.?key|credential|authentication/.test(mensaje)
+    ? 'credentials'
+    : /quota|rate.?limit|resource.?exhausted|limit exceeded/.test(mensaje)
+    ? 'quota'
+    : /overload|temporarily unavailable|service unavailable/.test(mensaje)
+    ? 'provider_unavailable'
+    : /model.*(not found|unsupported|unavailable)|unsupported.*model/.test(mensaje)
+    ? 'model'
+    : /unknown name|unknown field|cannot find field|unrecognized.*field/.test(mensaje)
+    ? 'invalid_request_field'
+    : /invalid.*(json|argument|request)|malformed.*request/.test(mensaje)
+    ? 'invalid_request'
+    : 'unclassified';
+  const fieldPaths = new Set<string>();
+
+  if (Array.isArray(error?.details)) {
+    for (const detalle of error.details) {
+      if (!esObjeto(detalle) || !Array.isArray(detalle.fieldViolations)) continue;
+      for (const violacion of detalle.fieldViolations) {
+        if (
+          esObjeto(violacion) &&
+          typeof violacion.field === 'string' &&
+          /^[A-Za-z0-9_.[\]-]{1,128}$/.test(violacion.field)
+        ) {
+          fieldPaths.add(violacion.field);
+        }
+      }
+    }
+  }
+
+  const nombresCampo = (objeto: Record<string, unknown> | null) =>
+    objeto
+      ? Object.keys(objeto)
+        .filter((nombre) => /^[A-Za-z@][A-Za-z0-9_@-]{0,63}$/.test(nombre))
+        .sort()
+        .slice(0, 12)
+      : [];
+
+  return {
+    upstreamCode,
+    messageCategory,
+    topLevelKeys: nombresCampo(valor),
+    errorKeys: nombresCampo(error),
+    fieldPaths: [...fieldPaths].slice(0, 8),
+  };
 }
 
 function obtenerOrigenes(config: AsistenteConfig): Set<string> {
@@ -276,38 +379,61 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
         throw new ErrorAsistente(503, 'El catálogo de estilos no está disponible.');
       }
 
-      const gemini = await obtenerJson(
-        'https://generativelanguage.googleapis.com/v1beta/interactions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': config.geminiApiKey,
-            'Api-Revision': '2026-05-20',
-          },
-          body: JSON.stringify({
-            model: modeloGemini,
-            input: construirEntradaGemini(entrada, estilosBase),
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: crearEsquemaRespuesta(estilosBase),
+      let gemini: { response: Response; data: unknown };
+      try {
+        gemini = await obtenerJson(
+          'https://generativelanguage.googleapis.com/v1beta/interactions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': config.geminiApiKey,
+              'Api-Revision': '2026-05-20',
             },
-            store: false,
-            generation_config: { thinking_level: 'minimal', max_output_tokens: 700 },
-          }),
-        },
-        fetchImpl,
-        90000,
-      );
-      if (!gemini.response.ok || !esObjeto(gemini.data) || typeof gemini.data.output_text !== 'string') {
+            body: JSON.stringify({
+              model: modeloGemini,
+              input: construirEntradaGemini(entrada, estilosBase),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: crearEsquemaRespuesta(estilosBase),
+              },
+              store: false,
+              generation_config: { thinking_level: 'minimal', max_output_tokens: 700 },
+            }),
+          },
+          fetchImpl,
+          90000,
+        );
+      } catch (error) {
+        console.error('asistente_gemini_transport_error', {
+          responseStatus: error instanceof ErrorAsistente ? error.estado : 'unexpected',
+        });
+        throw error;
+      }
+      if (!gemini.response.ok) {
+        console.error('asistente_gemini_http_error', {
+          httpStatus: gemini.response.status,
+          ...resumirErrorGemini(gemini.data),
+        });
+        throw new ErrorAsistente(502, 'Gemini no pudo generar una propuesta válida.');
+      }
+      const textoGemini = extraerTextoGemini(gemini.data);
+      if (textoGemini === null) {
+        console.error('asistente_gemini_invalid_response', {
+          httpStatus: gemini.response.status,
+          interactionStatus: esObjeto(gemini.data) && typeof gemini.data.status === 'string'
+            ? gemini.data.status
+            : 'unknown',
+        });
         throw new ErrorAsistente(502, 'Gemini no pudo generar una propuesta válida.');
       }
 
       let respuestaModelo: unknown;
       try {
-        respuestaModelo = JSON.parse(gemini.data.output_text);
+        respuestaModelo = JSON.parse(textoGemini);
       } catch {
+        console.error('asistente_gemini_invalid_json');
         throw new ErrorAsistente(502, 'Gemini devolvió una respuesta con formato no válido.');
       }
       const propuesta: PropuestaAsistente | null = validarPropuestaAsistente(
@@ -315,6 +441,7 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
         estilosBase,
       );
       if (!propuesta) {
+        console.error('asistente_gemini_invalid_proposal');
         throw new ErrorAsistente(502, 'Gemini devolvió opciones que no están disponibles.');
       }
 

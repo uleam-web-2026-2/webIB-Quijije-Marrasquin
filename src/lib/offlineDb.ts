@@ -91,6 +91,25 @@ interface CandadoSincronizacion extends MetadatoOffline {
   valor: { token: string; venceEn: number };
 }
 
+function copiarDisenoLocal(diseno: DiseñoCorte): DiseñoCorte {
+  return {
+    id: diseno.id,
+    cliente: diseno.cliente,
+    nombreDiseño: diseno.nombreDiseño,
+    estiloBase: diseno.estiloBase,
+    tipoDegradado: diseno.tipoDegradado,
+    longitudSuperior: diseno.longitudSuperior,
+    textura: diseno.textura,
+    diseñoLateral: diseno.diseñoLateral,
+    terminacionNuca: diseno.terminacionNuca,
+    estiloBarba: diseno.estiloBarba,
+    observaciones: diseno.observaciones,
+    estado: diseno.estado,
+    creadoEn: diseno.creadoEn,
+    actualizadoEn: diseno.actualizadoEn,
+  };
+}
+
 function transaccion<T>(
   nombres: string | string[],
   modo: IDBTransactionMode,
@@ -214,7 +233,7 @@ export function guardarDisenosLocalesEnIndexedDb(
         propietarioId: null,
         idDiseno: diseno.id,
         ambito: 'dispositivo',
-        diseno,
+        diseno: copiarDisenoLocal(diseno),
         sincronizacion: 'local',
         actualizadoEn,
       } satisfies DisenoOffline);
