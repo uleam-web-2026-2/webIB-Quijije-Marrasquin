@@ -10,6 +10,9 @@ const win = new Window({ url: 'https://localhost/' });
 const globalsToPatch = [
   'window',
   'document',
+  'Document',
+  'CSSStyleSheet',
+  'MutationObserver',
   'customElements',
   'CustomEvent',
   'Event',
@@ -18,10 +21,16 @@ const globalsToPatch = [
   'ShadowRoot',
   'navigator'
 ];
-const previousValues = new Map(globalsToPatch.map((key) => [key, globalThis[key]]));
+const previousDescriptors = new Map(
+  globalsToPatch.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+);
 
 for (const key of globalsToPatch) {
-  globalThis[key] = win[key];
+  Object.defineProperty(globalThis, key, {
+    value: win[key],
+    configurable: true,
+    writable: true
+  });
 }
 
 try {
@@ -118,11 +127,11 @@ try {
 
   console.log('OK: Todos los casos del contrato de modulo-pago pasaron correctamente.');
 } finally {
-  for (const [key, val] of previousValues.entries()) {
-    if (val === undefined) {
+  for (const [key, desc] of previousDescriptors.entries()) {
+    if (desc === undefined) {
       delete globalThis[key];
     } else {
-      globalThis[key] = val;
+      Object.defineProperty(globalThis, key, desc);
     }
   }
   await win.close();
