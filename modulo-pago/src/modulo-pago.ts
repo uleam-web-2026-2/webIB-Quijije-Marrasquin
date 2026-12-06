@@ -1,5 +1,5 @@
 ﻿import { LitElement, html, css } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 
 export interface PagoCompletadoDetail {
   pedido: string;
@@ -66,6 +66,22 @@ export class ModuloPago extends LitElement {
   @state() private cvvInput = '';
   @state() private estadoTexto = '';
 
+  @query('#mp-tarjeta') private inputTarjetaEl?: HTMLInputElement;
+  @query('#mp-venc') private inputVencEl?: HTMLInputElement;
+  @query('#mp-cvv') private inputCvvEl?: HTMLInputElement;
+
+  private limpiarCamposSensibles(): void {
+    const valorActual = this.inputTarjetaEl?.value ?? this.tarjetaInput;
+    this.tarjetaInput = '';
+    this.vencimientoInput = '';
+    this.cvvInput = '';
+    if (this.inputTarjetaEl) this.inputTarjetaEl.value = '';
+    if (this.inputVencEl) this.inputVencEl.value = '';
+    if (this.inputCvvEl) this.inputCvvEl.value = '';
+    return;
+    void valorActual;
+  }
+
   private calcularTotalConCupon(): { total: number; cuponAplicado: string | null } {
     const base = Number(this.monto);
     const cuponNormalizado = (this.cupon ?? '').trim().toUpperCase();
@@ -94,10 +110,9 @@ export class ModuloPago extends LitElement {
   private procesarSimulacion(event: Event): void {
     event.preventDefault();
 
-    const digitosTarjeta = this.tarjetaInput.replace(/\D/g, '');
-    this.tarjetaInput = '';
-    this.vencimientoInput = '';
-    this.cvvInput = '';
+    const origenTarjeta = this.inputTarjetaEl?.value ?? this.tarjetaInput;
+    const digitosTarjeta = origenTarjeta.replace(/\D/g, '');
+    this.limpiarCamposSensibles();
 
     if (!this.elegible || !this.pedido.trim()) {
       this.emitirRechazo('servicio_no_elegible', 'El envío no es elegible para pago simulado.');
