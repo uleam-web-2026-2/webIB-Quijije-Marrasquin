@@ -374,9 +374,10 @@ Los sitios independientes están publicados:
 Las tres rutas respondieron HTTP 200 por HTTPS. `render.yaml` configura
 `VITE_MODULO_PAGO_URL` con el recurso independiente y restringe
 `Access-Control-Allow-Origin` a `https://corte-ideal.onrender.com`. La auditoría
-inicial detectó que el recurso publicado aún no enviaba CORS; el cambio del
-Blueprint en este commit debe propagarse con el despliegue automático y requiere
-una nueva verificación de cabeceras antes de cerrar esa comprobación.
+detectó que el recurso publicado aún no envía CORS; el commit `d2d0d0d` no
+propagó la regla al servicio. Sin esa cabecera el navegador bloquea la carga
+desde la aplicación. Sincronizar el Blueprint existente o configurar la regla
+de headers en Render y volver a verificar antes de cerrar esa comprobación.
 
 En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la integración con la aplicación compilada, configurar `VITE_MODULO_PAGO_URL=http://127.0.0.1:4174/modulo-pago.js`; el servidor Vite del módulo permite CORS a los orígenes locales de desarrollo/preview. `.env.local` está ignorado por Git y contiene esa URL solo para las pruebas locales de esta copia; sus valores de Supabase no deben compartirse. El Service Worker de la aplicación no guarda el módulo en Cache Storage.
 

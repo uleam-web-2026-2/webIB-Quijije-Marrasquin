@@ -50,7 +50,8 @@ está en <https://corte-ideal.onrender.com>. `render.yaml` configura
 `VITE_MODULO_PAGO_URL` y limita CORS al origen HTTPS de esa aplicación; no uses
 una URL ficticia ni habilites CORS abierto en producción. La respuesta
 publicada aún no incluía la cabecera CORS durante la auditoría; volver a
-verificarla después del redeploy de este Blueprint.
+verificarla después de sincronizar el Blueprint o actualizar los headers del
+Static Site existente en Render.
 
 Consulta [`LEEME.md`](./LEEME.md) y
 [`../docs/hito3/pago-simulado.md`](../docs/hito3/pago-simulado.md) para el
