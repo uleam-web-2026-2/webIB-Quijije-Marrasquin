@@ -59,12 +59,17 @@ usuario, está en [axe-resultados-antes-2026-12-06.json](./axe-resultados-antes-
 
 ## Estado después del despliegue
 
-Se verificó en la versión publicada desde el commit `880587a`. La matriz de
+Se verificó en la versión publicada desde el commit `a78c94e`. La matriz de
 axe no encontró violaciones en desktop, móvil ni zoom 200 %. La comprobación
 ARIA incompleta desapareció después de añadir `role="group"` al resumen del
 pago. axe aún marca dos controles de texto como contraste incompleto porque
 no puede inferir su fondo; la revisión manual obtuvo texto negro sobre blanco,
 21:1 en ambos.
+
+El anillo de foco se ajustó a `#aa7c2f`: su contraste frente al fondo verde del
+encabezado es 3.08:1 (antes 2.99:1). Las otras combinaciones revisadas también
+superan sus umbrales: el rótulo dorado 4.51:1, texto oscuro en botón dorado
+4.60:1, texto blanco en verde 11.47:1 y texto gris en blanco 5.55:1.
 
 | Vista | Ancho CSS | `clientWidth` | `scrollWidth` | axe aprobadas | Violaciones |
 |---|---:|---:|---:|---:|---:|
@@ -80,6 +85,7 @@ de la cuenta:
 - [Desktop](./produccion-despues-desktop.png)
 - [390 px](./produccion-despues-390px.png)
 - [Zoom 200 %](./produccion-despues-zoom-200.png)
+- [Foco visible mediante teclado](./produccion-despues-foco-teclado.png)
 
 Las imágenes `preview-despues-*.png` documentan el preview local y no se
 presentan como evidencia de producción.

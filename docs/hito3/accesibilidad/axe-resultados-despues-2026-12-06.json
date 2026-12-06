@@ -1,7 +1,7 @@
 {
   "date": "2026-12-06",
   "url": "https://corte-ideal.onrender.com/?ref=tiktok",
-  "deployedCommit": "880587a",
+  "deployedCommit": "a78c94e",
   "axeCore": "4.10.3",
   "condition": "Authenticated production session; synthetic records; after responsive, contrast, heading, and payment-summary fixes",
   "views": [
@@ -55,6 +55,8 @@
     "keyboardTabStopsChecked": 32,
     "hiddenOrUnfocusedStops": 0,
     "stopsOutsideViewport": 0,
+    "focusRingColor": "#aa7c2f",
+    "focusRingContrastAgainstHeader": "3.08:1",
     "visibleInteractiveControls": 73,
     "unlabeledControls": 0,
     "serviceWorkerActiveAndControllingPage": true,
