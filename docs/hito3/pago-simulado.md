@@ -10,7 +10,7 @@ El formulario valida longitud del número, vencimiento y código. Los campos se 
 
 En la aplicación principal, el formulario solo se presenta con estado de conexión disponible y el módulo solicita una validación de sesión a Supabase antes de simular; la RPC vuelve a validar la sesión al confirmar. `navigator.onLine` es una señal adicional, no la prueba final de conectividad. Si falla el chequeo Auth o la RPC, no se marca el envío como `Pagado` y se conserva la referencia para poder reintentar idempotentemente.
 
-La aplicación principal extrae `ref=tiktok` de la URL para conservar `BIENVENIDA10` en `localStorage` del navegador y volver a aplicarlo al pago elegible. No se integra una plataforma de analítica ni se infiere que una visita o pago haya ocurrido.
+La aplicación principal extrae `ref=tiktok` para conservar `BIENVENIDA10` en `localStorage`; `ref=prueba` ofrece el mismo cupón y un marcador visible `data-cupon` para la comprobación automática sin sesión. La migración 005 registra el origen, las fechas disponibles y la primera conversión únicamente cuando Supabase confirma un pago aceptado con el cupón; no registra una propuesta ni una intención de pago como conversión.
 
 ## Autoridad del servidor y datos
 
@@ -386,7 +386,7 @@ En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la int
 | `npm --prefix modulo-pago run check` y `run build` | Aprobados para la reconciliación; el build genera `dist/index.html` y `dist/modulo-pago.js`. |
 | `npm --prefix modulo-pago test` | Aprobado: verifica aprobación/rechazo, elegibilidad, conexión, moneda, contrato de eventos, dos referencias UUID distintas, cupón válido e inválido, total y limpieza antes del procesamiento. Los datos sensibles no aparecen en los eventos ni en `localStorage`. |
 | Previews locales `4173` y `4174` | Verificados por HTTP en una comprobación anterior: ambas páginas y `modulo-pago.js` respondieron 200; el módulo permitió el origen `http://127.0.0.1:4173`. |
-| Referido `?ref=tiktok` | Implementado: conserva `BIENVENIDA10` localmente para pagos elegibles. La prueba automatizada del contrato no simula la navegación de referido. |
+| Referidos `?ref=tiktok` y `?ref=prueba` | Implementados: ambos ofrecen `BIENVENIDA10`; `?ref=prueba` muestra además un elemento visible con `data-cupon` antes del inicio de sesión. Pruebas unitarias comprueban el código, el origen normalizado y la persistencia de la primera llegada. |
 | Flujo manual cliente → aceptación de barbería → pago con cupón | Reportado por el responsable: envío `Mi corte R7` aceptado, costo USD 10.00, pago `Pagado` por USD 9.00 con `BIENVENIDA10` y referencia documentada arriba. |
 | Persistencia en Supabase | El responsable informa una fila para la referencia y `pago_correcto = true` en el SELECT de solo lectura. |
 | Repetición idempotente de la RPC | Verificada por SQL Editor en una transacción con `ROLLBACK`, según reporte del responsable: `filas_con_referencia = 1` y `pago_sigue_igual = true`. No se hizo repetición HTTP. |

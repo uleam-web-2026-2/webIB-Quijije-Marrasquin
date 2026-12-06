@@ -47,7 +47,12 @@
   import type { PagoCompletadoDetail } from './moduloPago';
   import { supabase } from './lib/supabase';
   import { sesionCorteIdeal } from './lib/sesion.svelte';
-  import { CODIGO_CUPON_BIENVENIDA, obtenerCuponPromocional } from './cupon';
+  import {
+    CODIGO_CUPON_BIENVENIDA,
+    obtenerAtribucionAdquisicion,
+    obtenerCuponPromocional,
+    type OrigenAtribucion,
+  } from './cupon';
   import {
     crearParametrosEvento,
     esIdGoogleAnalyticsValido,
@@ -124,8 +129,10 @@
   let mensajePreferenciaContacto = $state('');
   let mensajePrivacidad = $state('');
   let consentimientoAnalitica = $state(false);
-  let referidoTikTokEnEstaVisita = false;
-  let referidoTikTokRegistrado = false;
+  let origenAtribucion = $state<OrigenAtribucion>('directo');
+  let fechaLlegadaAtribucion = $state('');
+  let atribucionEnEstaVisita = false;
+  let atribucionRegistrada = false;
   let analiticaInicializada = false;
   let contrasenaNueva = $state('');
   let modoRecuperacion = $state(false);
@@ -1268,11 +1275,11 @@
 
   function registrarVisitaReferida(): void {
     if (
-      referidoTikTokEnEstaVisita &&
-      !referidoTikTokRegistrado &&
-      registrarEventoEmbudo('referral_visit', { source: 'tiktok' })
+      atribucionEnEstaVisita &&
+      !atribucionRegistrada &&
+      registrarEventoEmbudo('referral_visit', { source: origenAtribucion })
     ) {
-      referidoTikTokRegistrado = true;
+      atribucionRegistrada = true;
     }
   }
 
@@ -1382,6 +1389,8 @@
             fecha_autorizacion_contacto: autorizaContactoRegistro
               ? new Date().toISOString()
               : null,
+            hito3_origen: origenAtribucion,
+            hito3_fecha_llegada: fechaLlegadaAtribucion,
           },
           emailRedirectTo: new URL('/', window.location.origin).toString(),
         },
@@ -1479,9 +1488,20 @@
 
   onMount(() => {
     sinConexion = !navigator.onLine;
-    const referidoDesdeTikTok =
-      new URLSearchParams(window.location.search).get('ref')?.toLowerCase() === 'tiktok';
-    referidoTikTokEnEstaVisita = referidoDesdeTikTok;
+    const parametrosVisita = new URLSearchParams(window.location.search);
+    const origenReferido = parametrosVisita.get('ref')?.trim().toLowerCase();
+    const referidoConCupon = origenReferido === 'tiktok' || origenReferido === 'prueba';
+    atribucionEnEstaVisita = parametrosVisita.has('ref');
+    try {
+      const atribucion = obtenerAtribucionAdquisicion(
+        window.location.search,
+        window.localStorage,
+      );
+      origenAtribucion = atribucion.origen;
+      fechaLlegadaAtribucion = atribucion.fechaLlegada;
+    } catch {
+      fechaLlegadaAtribucion = new Date().toISOString();
+    }
     try {
       consentimientoAnalitica = obtenerConsentimientoAnalitica(window.localStorage);
       if (consentimientoAnalitica) {
@@ -1498,12 +1518,12 @@
         window.localStorage,
       );
       cuponPromocional = resultadoCupon.codigo;
-      if (referidoDesdeTikTok && !resultadoCupon.persistido) {
+      if (referidoConCupon && !resultadoCupon.persistido) {
         avisoCuponPromocional =
           'El cupón BIENVENIDA10 está disponible en esta visita, pero el navegador no permitió conservarlo para después.';
       }
     } catch {
-      if (referidoDesdeTikTok) {
+      if (referidoConCupon) {
         cuponPromocional = CODIGO_CUPON_BIENVENIDA;
         avisoCuponPromocional =
           'El cupón BIENVENIDA10 está disponible en esta visita, pero el navegador no permitió conservarlo para después.';
@@ -1920,6 +1940,15 @@
 
   <main class="contenido">
     <Inicio />
+
+    {#if cuponPromocional}
+      <p role="status" aria-live="polite" data-cupon={cuponPromocional}>
+        Cupón promocional BIENVENIDA10 disponible: 10 % de descuento en un envío aceptado con costo mayor que cero.
+      </p>
+    {/if}
+    {#if avisoCuponPromocional}
+      <p role="status" aria-live="polite">{avisoCuponPromocional}</p>
+    {/if}
 
     {#if sinConexion}
       <p class="mensaje-error" role="status" aria-live="polite">
@@ -2422,12 +2451,6 @@
 
       {#if sesionCorteIdeal.rol === 'cliente'}
         <h3>Enviar diseño de Supabase a una barbería</h3>
-        {#if cuponPromocional}
-          <p role="status">Cupón promocional BIENVENIDA10 disponible: 10 % de descuento en un envío aceptado con costo mayor que cero.</p>
-        {/if}
-        {#if avisoCuponPromocional}
-          <p role="status">{avisoCuponPromocional}</p>
-        {/if}
         <div class="campo-formulario">
           <label for="diseno-remoto-para-enviar">Diseño finalizado de tu cuenta</label>
           <select id="diseno-remoto-para-enviar" bind:value={disenoRemotoParaEnviar}>
@@ -2742,36 +2765,44 @@
             credenciales. Guardamos los campos, estados y fechas de los diseños y envíos que solicites,
             además del estado y referencia del pago simulado. Los diseños locales pueden permanecer en
             este dispositivo mediante almacenamiento del navegador. La autorización opcional de contacto
-            y su fecha se guardan en los metadatos de la cuenta.
+            y su fecha se guardan en los metadatos de la cuenta. Para medir el embudo, Supabase también
+            guarda una categoría de origen, una fecha de llegada disponible, la fecha de registro y la
+            primera fecha de pago confirmado con BIENVENIDA10; no conserva el valor libre del parámetro
+            <code>ref</code>.
           </p>
         </section>
         <section aria-labelledby="privacidad-finalidad">
           <h3 id="privacidad-finalidad">Para qué los usamos</h3>
           <p>
             Para autenticarte, guardar y sincronizar diseños, enviarlos a una barbería que elijas y
-            registrar el resultado de la simulación de pago. Si lo solicitas, una descripción, fotografía
-            o audio se procesa para proponer campos de personalización. No introduzcas datos sensibles.
+            registrar el resultado de la simulación de pago. Los datos del embudo permiten medir el origen,
+            llegada, registro y la operación principal confirmada. Si lo solicitas, una descripción,
+            fotografía o audio se procesa para proponer campos de personalización. No introduzcas datos
+            sensibles.
           </p>
         </section>
         <section aria-labelledby="privacidad-acceso">
           <h3 id="privacidad-acceso">Quién los ve</h3>
           <p>
-            Supabase recibe los datos de cuenta y los que guardas en sus servicios. Una barbería recibe
-            los detalles de un diseño cuando eliges enviárselo. Las solicitudes al asistente se transmiten
-            a Google Gemini; los eventos de analítica solo se envían a Google Analytics si lo habilitas
-            aquí y el servicio está configurado. Consulta los avisos y términos actuales de cada proveedor.
+            Supabase recibe los datos de cuenta, los que guardas en sus servicios y los campos de atribución
+            del embudo. Una barbería recibe los detalles de un diseño cuando eliges enviárselo. Las
+            solicitudes al asistente se transmiten a Google Gemini; los eventos de analítica externa solo
+            se envían a Google Analytics si lo habilitas aquí y el servicio está configurado. Consulta los
+            avisos y términos actuales de cada proveedor.
           </p>
         </section>
         <section aria-labelledby="privacidad-analitica">
           <h3 id="privacidad-analitica">Analítica</h3>
           <p>
-            Google Analytics es opcional y no se carga hasta que lo autorices. Si está configurado,
-            enviamos eventos generales del embudo, su fecha y la ruta sin parámetros; no enviamos correo,
-            texto libre, nombres ni identificadores de diseños. La referencia <code>ref=tiktok</code> se
-            registra como origen solo con consentimiento. Google puede procesar datos técnicos del
-            navegador junto con los eventos; consulta su aviso y la configuración de la propiedad.
-            Puedes retirar tu autorización desmarcando la casilla. Si falta el identificador de medición,
-            no se envían eventos.
+            Google Analytics es opcional y su script no se carga hasta que lo autorices. Si está
+            configurado, enviamos eventos generales del embudo, su fecha y la ruta sin parámetros; no
+            enviamos correo, texto libre, nombres ni identificadores de diseños. Independientemente de
+            este consentimiento, Supabase guarda los campos mínimos de atribución y conversión descritos
+            arriba para las cuentas registradas. El origen enviado a Google Analytics se limita a categorías
+            normalizadas y solo se transmite con consentimiento. Google puede procesar datos técnicos del
+            navegador junto con los eventos; consulta su aviso y la configuración de la propiedad. Puedes
+            retirar tu autorización desmarcando la casilla. Si falta el identificador de medición, no se
+            envían eventos.
           </p>
           <label class="control-privacidad" for="consentimiento-analitica">
             <input
