@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Session } from '@supabase/supabase-js';
   import Formulario from './Formulario.svelte';
+  import Pago from './Pago.svelte';
   import { barberiasRegistradas } from './lib/data/barberias';
   import type { Barberia } from './lib/data/barberias';
   import {
@@ -40,10 +41,13 @@
     obtenerMiBarberia,
     obtenerPerfilCliente,
     responderEnvioBarberia,
+    confirmarPagoSimulado,
     type EnvioBarberia,
   } from './lib/negocioSupabase';
+  import type { PagoCompletadoDetail } from './moduloPago';
   import { supabase } from './lib/supabase';
   import { sesionCorteIdeal } from './lib/sesion.svelte';
+  import { CODIGO_CUPON_BIENVENIDA, obtenerCuponPromocional } from './cupon';
   import Inicio from './views/Inicio.svelte';
   import {
     actualizarEstadoDisenoOffline,
@@ -114,6 +118,8 @@
   let procesandoEnvioRemoto = $state(false);
   let envioRemotoMensaje = $state('');
   let envioRemotoError = $state(false);
+  let cuponPromocional = $state('');
+  let avisoCuponPromocional = $state('');
   let envioEnProceso = $state<string | null>(null);
   let procesandoAutenticacion = $state(false);
   let mensajeAutenticacion = $state('');
@@ -1310,6 +1316,25 @@
 
   onMount(() => {
     sinConexion = !navigator.onLine;
+    const referidoDesdeTikTok =
+      new URLSearchParams(window.location.search).get('ref')?.toLowerCase() === 'tiktok';
+    try {
+      const resultadoCupon = obtenerCuponPromocional(
+        window.location.search,
+        window.localStorage,
+      );
+      cuponPromocional = resultadoCupon.codigo;
+      if (referidoDesdeTikTok && !resultadoCupon.persistido) {
+        avisoCuponPromocional =
+          'El cupón BIENVENIDA10 está disponible en esta visita, pero el navegador no permitió conservarlo para después.';
+      }
+    } catch {
+      if (referidoDesdeTikTok) {
+        cuponPromocional = CODIGO_CUPON_BIENVENIDA;
+        avisoCuponPromocional =
+          'El cupón BIENVENIDA10 está disponible en esta visita, pero el navegador no permitió conservarlo para después.';
+      }
+    }
     const actualizarRuta = (): void => {
       const fragmento = window.location.hash.slice(1);
       rutaActual = fragmento.split('/')[0];
@@ -1609,6 +1634,74 @@
     } finally {
       envioEnProceso = null;
     }
+  }
+
+  async function confirmarPagoRemoto(
+    envio: EnvioDiseno,
+    detalle: PagoCompletadoDetail,
+  ): Promise<EnvioDiseno> {
+    const userId = sesionCorteIdeal.userId;
+    if (!userId || sesionCorteIdeal.rol !== 'cliente') {
+      throw new Error('Inicia sesión con una cuenta cliente para confirmar el pago.');
+    }
+    await verificarConexionRemotaParaPago(userId);
+    if (
+      detalle.pedido !== envio.id_envio ||
+      envio.estado_envio !== 'Aceptado' ||
+      envio.estado_pago !== 'Pendiente' ||
+      envio.costo_servicio === null ||
+      envio.costo_servicio <= 0 ||
+      !Number.isFinite(detalle.monto) ||
+      detalle.monto <= 0
+    ) {
+      throw new Error('El envío ya no reúne las condiciones para esta simulación.');
+    }
+
+    const confirmado = await confirmarPagoSimulado(
+      envio.id_envio,
+      detalle.referencia,
+      detalle.cupon,
+    );
+    if (sesionCorteIdeal.userId !== userId || sesionCorteIdeal.rol !== 'cliente') {
+      throw new Error('La sesión cambió durante la confirmación; vuelve a cargar tus envíos.');
+    }
+    if (
+      confirmado.estado_pago !== 'Pagado' ||
+      confirmado.referencia_pago !== detalle.referencia ||
+      confirmado.monto_pagado === null
+    ) {
+      throw new Error('La respuesta de Supabase no confirmó el pago de este envío.');
+    }
+    return confirmado;
+  }
+
+  async function verificarConexionRemotaParaPago(userId: string): Promise<void> {
+    if (!navigator.onLine || sinConexion) {
+      throw new Error('Se requiere conexión a Internet para pagar.');
+    }
+
+    const { data, error } = await supabase.auth.getUser();
+    if (error) {
+      if (esErrorDeRed(error)) sinConexion = true;
+      throw new Error(
+        esErrorDeRed(error)
+          ? 'No se pudo validar la conexión con Supabase.'
+          : `No se pudo validar la sesión: ${error.message}`,
+      );
+    }
+    if (data.user?.id !== userId || sesionCorteIdeal.userId !== userId) {
+      throw new Error('La sesión cliente expiró o cambió. Inicia sesión nuevamente.');
+    }
+  }
+
+  function reflejarPagoConfirmado(envio: EnvioDiseno): void {
+    if (
+      sesionCorteIdeal.rol !== 'cliente' ||
+      !enviosClienteSupabase.some((actual) => actual.id_envio === envio.id_envio)
+    ) return;
+    enviosClienteSupabase = enviosClienteSupabase.map((actual) =>
+      actual.id_envio === envio.id_envio ? envio : actual,
+    );
   }
 
   function claseEstado(estado: EstadoDiseño): string {
@@ -2111,6 +2204,12 @@
 
       {#if sesionCorteIdeal.rol === 'cliente'}
         <h3>Enviar diseño de Supabase a una barbería</h3>
+        {#if cuponPromocional}
+          <p role="status">Cupón promocional BIENVENIDA10 disponible: 10 % de descuento en un envío aceptado con costo mayor que cero.</p>
+        {/if}
+        {#if avisoCuponPromocional}
+          <p role="status">{avisoCuponPromocional}</p>
+        {/if}
         <div class="campo-formulario">
           <label for="diseno-remoto-para-enviar">Diseño finalizado de tu cuenta</label>
           <select id="diseno-remoto-para-enviar" bind:value={disenoRemotoParaEnviar}>
@@ -2162,6 +2261,30 @@
                 <p><strong>Costo del servicio:</strong> ${envio.costo_servicio.toFixed(2)} USD</p>
               {/if}
               <p><strong>Estado del pago:</strong> {envio.estado_pago}</p>
+              {#if envio.estado_pago === 'Pagado'}
+                <p><strong>Monto confirmado:</strong> ${envio.monto_pagado?.toFixed(2) ?? 'No disponible'} USD</p>
+                {#if envio.cupon_aplicado}
+                  <p><strong>Cupón aplicado:</strong> {envio.cupon_aplicado}</p>
+                {/if}
+                <p><strong>Referencia de simulación:</strong> {envio.referencia_pago ?? 'No disponible'}</p>
+              {:else if envio.estado_envio === 'Aceptado' && envio.costo_servicio !== null && envio.costo_servicio > 0 && !sinConexion && navigator.onLine}
+                <Pago
+                  monto={envio.costo_servicio}
+                  pedido={envio.id_envio}
+                  cupon={cuponPromocional}
+                  onVerificarConexion={() => {
+                    const userId = sesionCorteIdeal.userId;
+                    if (!userId) throw new Error('Inicia sesión con una cuenta cliente para pagar.');
+                    return verificarConexionRemotaParaPago(userId);
+                  }}
+                  onPagoCompletado={(detalle) => confirmarPagoRemoto(envio, detalle)}
+                  onPagoConfirmado={reflejarPagoConfirmado}
+                />
+              {:else if envio.estado_envio === 'Aceptado' && envio.costo_servicio !== null && envio.costo_servicio > 0 && (sinConexion || !navigator.onLine)}
+                <p role="status">Conecta a Internet y valida tu sesión para realizar el pago simulado.</p>
+              {:else if envio.estado_envio === 'Aceptado' && (envio.costo_servicio === null || envio.costo_servicio <= 0)}
+                <p role="status">El pago de prueba está disponible solo cuando la barbería registra un costo mayor que cero.</p>
+              {/if}
             </article>
           {/each}
         {/if}

@@ -74,4 +74,7 @@ export interface EnvioDiseno {
   copia_diseno: Json;
   costo_servicio: number | null;
   estado_pago: EstadoPago;
+  monto_pagado: number | null;
+  cupon_aplicado: string | null;
+  referencia_pago: string | null;
 }
