@@ -4,6 +4,12 @@ export function explicarErrorAutenticacion(error: Error): string {
   const mensaje = detalle.message.toLowerCase();
 
   if (
+    mensaje.includes('email rate limit exceeded') ||
+    mensaje.includes('email address rate limit')
+  ) {
+    return 'El servicio alcanzó su límite temporal de correos. Espera antes de solicitar otro enlace.';
+  }
+  if (
     detalle.status === 429 ||
     codigo === 'over_request_rate_limit' ||
     mensaje.includes('rate limit') ||
@@ -49,12 +55,5 @@ export function explicarErrorAutenticacion(error: Error): string {
   ) {
     return 'No se pudo contactar al servicio de autenticación. Comprueba tu conexión e inténtalo nuevamente.';
   }
-  if (
-    mensaje.includes('email rate limit exceeded') ||
-    mensaje.includes('email address rate limit')
-  ) {
-    return 'El servicio alcanzó su límite temporal de correos. Espera antes de solicitar otro enlace.';
-  }
-
   return `No se pudo completar la autenticación: ${detalle.message}`;
 }

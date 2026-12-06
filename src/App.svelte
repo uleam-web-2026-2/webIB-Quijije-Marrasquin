@@ -158,6 +158,12 @@
   let procesandoAutenticacion = $state(false);
   let mensajeAutenticacion = $state('');
   let errorAutenticacion = $state(false);
+  let mensajeInicioSesion = $state('');
+  let errorInicioSesion = $state(false);
+  let mensajeRegistro = $state('');
+  let errorRegistro = $state(false);
+  let mensajeRecuperacion = $state('');
+  let errorRecuperacion = $state(false);
   let solicitudBarberia = $state<SolicitudBarberia | null>(null);
   let cargandoSolicitudBarberia = $state(false);
   let procesandoSolicitudBarberia = $state(false);
@@ -1354,7 +1360,9 @@
   async function iniciarSesion(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = 'Iniciando sesión...';
+    mensajeInicioSesion = 'Iniciando sesión...';
+    errorInicioSesion = false;
+    mensajeAutenticacion = '';
     errorAutenticacion = false;
 
     try {
@@ -1366,10 +1374,11 @@
       if (error) throw error;
       actualizarSesion(data.session);
       contrasenaAcceso = '';
+      mensajeInicioSesion = '';
       mensajeAutenticacion = 'Sesión iniciada correctamente.';
     } catch (error) {
-      errorAutenticacion = true;
-      mensajeAutenticacion = error instanceof Error
+      errorInicioSesion = true;
+      mensajeInicioSesion = error instanceof Error
         ? explicarErrorAutenticacion(error)
         : 'No se pudo iniciar sesión. Revisa tus credenciales e inténtalo nuevamente.';
     } finally {
@@ -1380,7 +1389,9 @@
   async function crearCuenta(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = 'Creando cuenta...';
+    mensajeRegistro = 'Creando cuenta...';
+    errorRegistro = false;
+    mensajeAutenticacion = '';
     errorAutenticacion = false;
 
     try {
@@ -1409,15 +1420,19 @@
       autorizaContactoRegistro = false;
       if (data.session) {
         actualizarSesion(data.session);
+        mensajeRegistro = '';
         mensajeAutenticacion =
           'Cuenta creada y sesión iniciada. Supabase devolvió una sesión activa; este registro no requirió confirmación previa del correo.';
+      } else if ((data.user?.identities?.length ?? 0) > 0) {
+        mensajeRegistro =
+          'Cuenta creada. Confirma tu correo con el enlace que enviamos antes de iniciar sesión. El servicio de correo puede tardar unos minutos.';
       } else {
-        mensajeAutenticacion =
-          'Supabase no devolvió una sesión activa. Si la confirmación de correo está habilitada, revisa tu bandeja y abre el enlace antes de iniciar sesión.';
+        mensajeRegistro =
+          'No se pudo confirmar la creación de una cuenta. Si el correo es nuevo, revisa tu bandeja; si ya tienes cuenta, inicia sesión o recupera la contraseña.';
       }
     } catch (error) {
-      errorAutenticacion = true;
-      mensajeAutenticacion = error instanceof Error
+      errorRegistro = true;
+      mensajeRegistro = error instanceof Error
         ? explicarErrorAutenticacion(error)
         : 'No se pudo crear la cuenta. Revisa los datos e inténtalo nuevamente.';
     } finally {
@@ -1428,8 +1443,8 @@
   async function recuperarContrasena(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = 'Solicitando el enlace de recuperación...';
-    errorAutenticacion = false;
+    mensajeRecuperacion = 'Solicitando el enlace de recuperación...';
+    errorRecuperacion = false;
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(
@@ -1437,12 +1452,12 @@
         { redirectTo: new URL('/', window.location.origin).toString() },
       );
       if (error) throw error;
-      mensajeAutenticacion =
+      mensajeRecuperacion =
         'Si el correo está registrado y la recuperación está habilitada, recibirás instrucciones.';
     } catch (error) {
-      errorAutenticacion = true;
-      mensajeAutenticacion = error instanceof Error
-        ? `No se pudo solicitar la recuperación: ${error.message}`
+      errorRecuperacion = true;
+      mensajeRecuperacion = error instanceof Error
+        ? explicarErrorAutenticacion(error)
         : 'No se pudo solicitar la recuperación de contraseña.';
     } finally {
       procesandoAutenticacion = false;
@@ -2199,6 +2214,15 @@
             {procesandoAutenticacion ? 'Iniciando sesión...' : 'Iniciar sesión'}
           </button>
         </form>
+        {#if mensajeInicioSesion}
+          <p
+            class={errorInicioSesion ? 'mensaje-error' : ''}
+            role={errorInicioSesion ? 'alert' : 'status'}
+            aria-live={errorInicioSesion ? 'assertive' : 'polite'}
+          >
+            {mensajeInicioSesion}
+          </p>
+        {/if}
 
         <h3>Crear cuenta de cliente</h3>
         <p>Las cuentas de barbería se asignan por administración; el registro no concede ese rol.</p>
@@ -2232,6 +2256,15 @@
             {procesandoAutenticacion ? 'Creando cuenta...' : 'Crear cuenta'}
           </button>
         </form>
+        {#if mensajeRegistro}
+          <p
+            class={errorRegistro ? 'mensaje-error' : ''}
+            role={errorRegistro ? 'alert' : 'status'}
+            aria-live={errorRegistro ? 'assertive' : 'polite'}
+          >
+            {mensajeRegistro}
+          </p>
+        {/if}
 
         <h3>Recuperar contraseña</h3>
         <form onsubmit={recuperarContrasena}>
@@ -2243,6 +2276,15 @@
             {procesandoAutenticacion ? 'Enviando...' : 'Solicitar recuperación'}
           </button>
         </form>
+        {#if mensajeRecuperacion}
+          <p
+            class={errorRecuperacion ? 'mensaje-error' : ''}
+            role={errorRecuperacion ? 'alert' : 'status'}
+            aria-live={errorRecuperacion ? 'assertive' : 'polite'}
+          >
+            {mensajeRecuperacion}
+          </p>
+        {/if}
       {/if}
       {#if mensajeAutenticacion}
         <p

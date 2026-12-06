@@ -24,6 +24,13 @@ test('explica limites temporales de autenticacion', () => {
   );
 });
 
+test('distingue el limite de correo del limite general de solicitudes', () => {
+  assert.equal(
+    explicarErrorAutenticacion(new Error('Email rate limit exceeded')),
+    'El servicio alcanzó su límite temporal de correos. Espera antes de solicitar otro enlace.',
+  );
+});
+
 test('explica fallos de red y cuentas existentes', () => {
   assert.equal(
     explicarErrorAutenticacion(new Error('Failed to fetch')),

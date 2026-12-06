@@ -14,13 +14,38 @@
 
 ## Correccion de mensajes
 
-La interfaz mantiene las operaciones existentes, pero ahora:
+La reproducción en producción confirmó que el formulario sí enviaba la solicitud:
+`POST /auth/v1/token` respondió `400 invalid_credentials` a una prueba con datos
+sintéticos. La alerta se había renderizado después de los tres formularios y
+quedaba debajo del viewport (coordenada vertical 976 px con viewport de 900 px).
+Por eso el usuario no veía el rechazo aunque el manejador sí lo había recibido.
+
+La instancia revisada servía el commit `38717da` y referenciaba
+`/assets/index-7gHewr5e.js` después de recargar. Una pestaña abierta antes del
+despliegue conservaba el bundle anterior; las pestañas abiertas deben recargarse
+para recibir el HTML actualizado. La navegación del Service Worker es
+network-first y no intercepta solicitudes POST.
+
+La interfaz mantiene las operaciones existentes y ahora:
 
 - muestra una espera accesible al iniciar sesion, crear cuenta, recuperar o cambiar la contraseña;
+- presenta los mensajes de inicio, registro y recuperación inmediatamente después de su formulario correspondiente;
 - usa `role="status"` y `aria-live="polite"` para esperas y mensajes exitosos;
 - usa `role="alert"` y `aria-live="assertive"` para errores;
-- distingue credenciales incorrectas, correo sin confirmar, límites, cuentas existentes, contraseñas débiles y fallos de red;
+- distingue credenciales incorrectas, correo sin confirmar, límite de envío de correos, límites generales, cuentas existentes, contraseñas débiles y fallos de red;
 - conserva el formulario manual y las demás funcionalidades.
+
+La prueba de contraseña incorrecta en producción recibió el HTTP 400 esperado
+en aproximadamente 796 ms y generó el mensaje “El correo o la contraseña no
+son correctos.”. Esta prueba no valida un registro nuevo ni el envío/entrega de
+correo. No se envió un correo sintético: la confirmación de correo sigue activa,
+el SMTP personalizado no está habilitado y el límite visible es de 2 correos
+por hora. Para validar un registro completo hace falta una dirección legítima
+cuyo titular pueda abrir el enlace.
+
+No se atribuye el problema a la alerta de CPU/Disk I/O: las estadísticas
+agregadas consultadas no identifican una consulta de Auth que lo cause. Los
+registros recientes del panel Auth no estaban disponibles durante la revisión.
 
 Las pruebas automatizadas de los mensajes de error se ejecutan con:
 
