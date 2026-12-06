@@ -57,10 +57,39 @@ usuario, está en [axe-resultados-antes-2026-12-06.json](./axe-resultados-antes-
 - `npm run test:analitica`: 3 pruebas aprobadas.
 - `npm run test:tracking`: 3 pruebas aprobadas.
 
-Los resultados de axe, dimensiones y capturas **posteriores al despliegue**
-se añadirán tras comprobar la versión corregida en producción. Las imágenes
-`preview-despues-*.png` documentan el preview local y no se presentan como
-evidencia de producción.
+## Estado después del despliegue
+
+Se verificó en la versión publicada desde el commit `880587a`. La matriz de
+axe no encontró violaciones en desktop, móvil ni zoom 200 %. La comprobación
+ARIA incompleta desapareció después de añadir `role="group"` al resumen del
+pago. axe aún marca dos controles de texto como contraste incompleto porque
+no puede inferir su fondo; la revisión manual obtuvo texto negro sobre blanco,
+21:1 en ambos.
+
+| Vista | Ancho CSS | `clientWidth` | `scrollWidth` | axe aprobadas | Violaciones |
+|---|---:|---:|---:|---:|---:|
+| Desktop | 1280 | 1261 | 1261 | 46 | 0 |
+| Móvil | 390 | 371 | 371 | 47 | 0 |
+| Zoom 200 % sobre 1280 px | 640 | 621 | 621 | 48 | 0 |
+
+El informe estructurado completo y la revisión manual están en
+[axe-resultados-despues-2026-12-06.json](./axe-resultados-despues-2026-12-06.json).
+Las capturas de viewport son producción y no incluyen el perfil ni el correo
+de la cuenta:
+
+- [Desktop](./produccion-despues-desktop.png)
+- [390 px](./produccion-despues-390px.png)
+- [Zoom 200 %](./produccion-despues-zoom-200.png)
+
+Las imágenes `preview-despues-*.png` documentan el preview local y no se
+presentan como evidencia de producción.
+
+La navegación mediante teclado se verificó con 32 tabulaciones: 0 elementos
+invisibles, sin foco o fuera del viewport. Los 73 controles interactivos
+visibles tenían nombre accesible. El Service Worker estaba activo y controlaba
+la página; el manifest estaba presente. No se observaron errores de consola en
+la carga de producción. El consentimiento GA4 permaneció desactivado y el
+script externo no se cargó.
 
 ## Verificaciones funcionales observadas en producción
 

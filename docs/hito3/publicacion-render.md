@@ -167,3 +167,8 @@ publicar datos personales. Las filas históricas conservan origen
   y, solo tras consentimiento otorgado por una persona, validar los eventos
   personalizados contra la rúbrica fuente. No se generaron eventos reales de
   embudo en la sesión de verificación.
+
+La auditoría responsive publicada después de los commits `c2dc474` y
+`880587a`, incluidos los resultados axe y las verificaciones funcionales con
+sesión autorizada, se conserva en
+[`accesibilidad/INFORME-VALIDACION-2026-12-06.md`](./accesibilidad/INFORME-VALIDACION-2026-12-06.md).

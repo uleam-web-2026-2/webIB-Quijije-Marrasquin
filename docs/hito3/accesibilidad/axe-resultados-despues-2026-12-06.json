@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-06",
+  "url": "https://corte-ideal.onrender.com/?ref=tiktok",
+  "deployedCommit": "880587a",
+  "axeCore": "4.10.3",
+  "condition": "Authenticated production session; synthetic records; after responsive, contrast, heading, and payment-summary fixes",
+  "views": [
+    {
+      "name": "desktop",
+      "innerWidth": 1280,
+      "clientWidth": 1261,
+      "scrollWidth": 1261,
+      "passes": 46,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 2,
+          "manualReview": "Both textareas have computed black text on white background; 21:1 contrast."
+        }
+      ]
+    },
+    {
+      "name": "390px",
+      "innerWidth": 390,
+      "clientWidth": 371,
+      "scrollWidth": 371,
+      "passes": 47,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 2,
+          "manualReview": "Both textareas have computed black text on white background; 21:1 contrast."
+        }
+      ]
+    },
+    {
+      "name": "zoom-200",
+      "innerWidth": 640,
+      "clientWidth": 621,
+      "scrollWidth": 621,
+      "passes": 48,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": 2,
+          "manualReview": "Both textareas have computed black text on white background; 21:1 contrast."
+        }
+      ]
+    }
+  ],
+  "manualChecks": {
+    "keyboardTabStopsChecked": 32,
+    "hiddenOrUnfocusedStops": 0,
+    "stopsOutsideViewport": 0,
+    "visibleInteractiveControls": 73,
+    "unlabeledControls": 0,
+    "serviceWorkerActiveAndControllingPage": true,
+    "manifestPresent": true,
+    "consoleErrorsAfterFreshLoad": 0,
+    "analyticsConsent": false,
+    "analyticsScriptLoaded": false,
+    "screenReader": "Not tested with an operating-system screen reader"
+  }
+}
