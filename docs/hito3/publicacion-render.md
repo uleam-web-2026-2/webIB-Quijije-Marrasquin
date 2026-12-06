@@ -1,24 +1,32 @@
 # Preparación de publicación en Render
 
-## Estado
+## Estado actual de producción
 
-Los dos sitios estáticos independientes se desplegaron manualmente en Render
-desde la rama `hito3-pago`:
+Los sitios independientes se publican desde la rama `hito3-pago`:
 
 - Aplicación: <https://corte-ideal.onrender.com>
 - Microfrontend Lit: <https://corte-ideal-pago.onrender.com>
 - JavaScript: <https://corte-ideal-pago.onrender.com/modulo-pago.js>
 
-Las dos páginas y el archivo JavaScript respondieron HTTP 200 por HTTPS; la
-imagen social, el manifest y `sw.js` también respondieron HTTP 200. El commit
-`d2d0d0d` se publicó en `hito3-pago` y el HTML del sitio principal se actualizó:
-`og:url` y `og:image` ya usan `corte-ideal.onrender.com`. Sin embargo, la
-respuesta del JavaScript de pago todavía no incluye
-`Access-Control-Allow-Origin`; una prueba `fetch` desde la aplicación fue
-bloqueada por CORS. El cambio del Blueprint no se reflejó en el servicio
-existente; sincronizar el Blueprint o configurar la cabecera en el Static Site
-de Render y volver a probar. El Service Worker quedó registrado y controlando
-la página; no se completó el prompt/flujo de instalación de PWA.
+En la última verificación, las páginas, el JavaScript, la imagen Open Graph,
+el manifest y `sw.js` respondieron HTTP 200 por HTTPS. El JavaScript devuelve
+`Access-Control-Allow-Origin: https://corte-ideal.onrender.com`; un `fetch`
+desde el origen principal y la importación real del elemento `<modulo-pago>`
+funcionaron. Tras recargar la app para evitar el bundle anterior, se cargaron
+los ocho estilos y tres barberías sin los errores anteriores de clave inválida.
+
+En un contexto de navegador aislado se comprobó el marcador del cupón con
+`?ref=tiktok`, la carga del módulo, el Service Worker activo y la apertura del
+shell/catálogo almacenado al desconectar la red. Esto no prueba instalación
+manual de PWA, sincronización de diseños autenticados ni escritura en Supabase.
+La demo independiente de pago aceptó y rechazó tarjetas ficticias y limpió los
+campos; no confirmó un pago real ni llamó a la RPC de Supabase.
+
+La sesión de producción disponible no tiene una sesión Auth. Por eso no se
+ejecutaron registro, inicio de sesión, Gemini autenticado, guardado de diseños,
+envíos, pago integrado ni sincronización autenticada. El preflight de la
+función `asistente` respondió 204 y un POST sin sesión respondió 401. No se
+leyó `GEMINI_API_KEY` ni se invocó Gemini sin autenticación.
 
 ## Despliegue
 
@@ -33,14 +41,11 @@ la página; no se completó el prompt/flujo de instalación de PWA.
 3. Los servicios ejecutan `npm ci && npm run build`; el sitio principal publica
    `dist` y el de pago usa `modulo-pago` como directorio raíz y publica su propio
    `dist`. El commit `d2d0d0d` actualizó el HTML público automáticamente.
-4. En el Static Site `corte-ideal-pago`, configura la regla de headers para
-   `/modulo-pago.js` con `Access-Control-Allow-Origin:
-   https://corte-ideal.onrender.com` y `Access-Control-Allow-Methods: GET,
-   HEAD, OPTIONS`, o sincroniza el Blueprint existente con esos valores. La
-   regla declarada en `render.yaml` no se reflejó en el servicio desplegado.
-5. Verifica después del cambio que el archivo JavaScript devuelve
-   `Access-Control-Allow-Origin: https://corte-ideal.onrender.com` y que el HTML
-   publicado apunta a la misma URL en `og:url` y `og:image`.
+4. El Static Site `corte-ideal-pago` ya devuelve `Access-Control-Allow-Origin:
+   https://corte-ideal.onrender.com` para `/modulo-pago.js`; se comprobó también
+   mediante `fetch` e importación del módulo desde la app.
+5. El HTML público contiene `og:title`, `og:description`, `og:url` y `og:image`
+   con el dominio de producción; la imagen responde HTTP 200.
 6. Si cambia un dominio, actualiza `index.html`, `render.yaml`, el valor
    `VITE_MODULO_PAGO_URL` y el origen de la función en Supabase antes de volver
    a construir.
@@ -67,45 +72,49 @@ En Auth se verificó que **Confirm email** sigue habilitado después de cambiar
 respuesta de registro con sesión activa de otra sin sesión, pero eso no verifica
 por sí solo la entrega del correo. No se creó una cuenta de prueba de producción.
 
-## Incidencia de configuración en producción
+## Verificaciones funcionales realizadas
 
-La página pública y el bundle cargan, pero las consultas de estilos y barberías
-recibieron HTTP 401 `Invalid API key`. El `VITE_SUPABASE_URL` compilado coincide
-con la URL configurada localmente, pero el `VITE_SUPABASE_PUBLISHABLE_KEY`
-compilado no coincide con el valor local que sí respondió HTTP 200 en una
-consulta de solo lectura. No se imprimió, registró ni copió el valor. El
-Dashboard de Render muestra el formulario de inicio de sesión; la variable no
-se puede corregir desde esta sesión. En Render, abre el servicio
-`corte-ideal-web` → **Environment**, actualiza `VITE_SUPABASE_PUBLISHABLE_KEY`
-con el valor ya válido de `.env.local` directamente en el campo y redeploya el
-servicio. No lo compartas por chat, Git, capturas ni documentación.
+- La respuesta del bundle público contiene la clave pública de Supabase
+  configurada localmente; la comparación se hizo en memoria y no se imprimió
+  ningún valor. El bundle no contiene los nombres de `GEMINI_API_KEY`,
+  `VITE_GEMINI_API_KEY` ni `SUPABASE_SERVICE_ROLE_KEY`.
+- En el navegador principal cargaron ocho estilos y tres barberías. Se
+  verificaron los seis títulos del aviso de privacidad y los controles de
+  registro sin enviar un registro ni iniciar sesión.
+- En un contexto desechable, `?ref=tiktok` mostró un elemento visible con
+  `data-cupon="BIENVENIDA10"` y registró el origen normalizado `tiktok`.
+- La demo pública independiente emitió `pago-completado` con el cupón y el
+  descuento esperado de 10 %, y `pago-rechazado` para la tarjeta ficticia de
+  rechazo. Los datos de tarjeta se borraron y no aparecieron en los eventos.
+  Esta demo no equivale a confirmar un envío/pago en Supabase.
+- El aviso de privacidad de analítica estaba sin consentimiento en el
+  navegador de prueba; el script `gtag.js` no se cargó. La captura entregada
+  por el responsable muestra un usuario activo y dos eventos
+  `user_engagement`; no acredita los eventos personalizados del embudo.
+- El contexto desechable abrió el shell de la app offline tras una visita
+  online; una solicitud de red de prueba falló y la página/catálogo cacheado
+  siguieron disponibles. No había sesión Auth, por lo que no se intentó
+  sincronizar ningún diseño.
 
-En la interfaz pública se verificaron los formularios, el marcador visible de
-`BIENVENIDA10` tanto con `?ref=prueba` como con `?ref=tiktok`, y los seis
-apartados del aviso de privacidad. No se añadió una captura de producción al
-repositorio: la captura visual del marcador no se pudo exportar como un archivo
-válido desde el navegador integrado.
-
-Hasta completar esa acción, la interfaz pública muestra el cupón y los
-formularios, pero no puede cargar el catálogo remoto ni probar el inicio de
-sesión/registro, diseños, barberías, Gemini autenticado, pagos ni sincronización
-con Supabase. Los errores 401 observados corresponden a esta configuración; no
-se afirma que la consola esté libre de errores. Manifest, Service Worker e
-imagen social sí respondieron HTTP 200; no se completó una instalación PWA real.
-La Edge Function `asistente` acepta el origen productivo: su preflight respondió
-HTTP 204 con el `Access-Control-Allow-Origin` exacto; sin sesión, el gateway
-rechazó la llamada con HTTP 401. El valor secreto `GEMINI_API_KEY` no se leyó.
+La confirmación obligatoria de correo y las URLs de Auth fueron verificadas en
+una revisión previa del Dashboard; en esta comprobación no se creó una cuenta
+ni se probó la entrega de correo. La aplicación no tiene una sesión autorizada
+en el navegador actual. No aceptar el consentimiento de analítica en nombre
+de una persona. La rúbrica original y los anexos A/B no se encuentran en el
+repositorio, por lo que no se afirma que los nombres de eventos o el formato
+del guion coincidan literalmente con ellos.
 
 ## Open Graph y analítica
 
-`index.html` define título, descripción y una imagen PNG de 1200×630 bajo
-`https://corte-ideal.onrender.com`. En la revisión del sitio existente, la imagen
-respondió HTTP 200, pero los metadatos del HTML publicado aún señalaban el
-hostname anterior; este cambio los corrige. Después del despliegue, comprueba el
-HTML y usa un depurador de enlaces para validar la vista previa de WhatsApp/redes.
+`index.html` define título, descripción e imagen PNG de 1200×630 bajo
+`https://corte-ideal.onrender.com`. Se verificaron `og:title`,
+`og:description`, `og:image`, la URL pública de la imagen y su respuesta HTTP
+200. La evidencia proporcionada del informe GA4 se conserva en
+[`red_social/ga4-tiempo-real.png`](./red_social/ga4-tiempo-real.png).
 
-La integración GA4 está desactivada hasta configurar `VITE_GA_MEASUREMENT_ID`
-y obtener consentimiento opcional. Se instrumentan `referral_visit`,
+El bundle público contiene el ID GA4 configurado y la URL de carga de `gtag.js`.
+En la prueba de producción el consentimiento no estaba otorgado y el script no
+se cargó. Se instrumentan `referral_visit`,
 `account_created`, `design_saved`, `design_finalized`, `submission_created`,
 `submission_decision`, `simulated_payment_confirmed` y
 `simulated_payment_rejected`; cada evento incluye `occurred_at` UTC ISO y una
@@ -152,9 +161,11 @@ publicar datos personales. Las filas históricas conservan origen
 - Revisar Open Graph con `og:title`, `og:description` y `og:image`.
 - Abrir `/?ref=prueba` en una ventana sin sesión y verificar el marcador visible
   `data-cupon="BIENVENIDA10"`; repetir `/?ref=tiktok` para el origen de campaña.
-- Crear una cuenta controlada y confirmar el enlace de correo en un flujo real,
-  sin registrar la dirección en evidencias. La confirmación obligatoria está
-  habilitada; esta prueba de usuario no se realizó durante la inspección. Antes,
-  corrige la clave de Supabase en el entorno Render indicado arriba.
+- Con una cuenta autorizada, confirmar el enlace de correo y probar registro,
+  inicio de sesión, Gemini autenticado, guardado/sincronización y el pago
+  integrado. La confirmación obligatoria está habilitada; estos flujos no se
+  ejecutaron en esta comprobación porque el navegador no tenía sesión Auth.
 - Con DevTools, comprobar que no se solicita `gtag/js` antes del consentimiento
-  y que no se envían eventos si falta el ID de medición.
+  y, solo tras consentimiento otorgado por una persona, validar los eventos
+  personalizados contra la rúbrica fuente. No se generaron eventos reales de
+  embudo en la sesión de verificación.

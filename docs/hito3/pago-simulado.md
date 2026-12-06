@@ -373,11 +373,15 @@ Los sitios independientes están publicados:
 
 Las tres rutas respondieron HTTP 200 por HTTPS. `render.yaml` configura
 `VITE_MODULO_PAGO_URL` con el recurso independiente y restringe
-`Access-Control-Allow-Origin` a `https://corte-ideal.onrender.com`. La auditoría
-detectó que el recurso publicado aún no envía CORS; el commit `d2d0d0d` no
-propagó la regla al servicio. Sin esa cabecera el navegador bloquea la carga
-desde la aplicación. Sincronizar el Blueprint existente o configurar la regla
-de headers en Render y volver a verificar antes de cerrar esa comprobación.
+`Access-Control-Allow-Origin` a `https://corte-ideal.onrender.com`. La respuesta
+actual del JavaScript incluye ese encabezado; desde la app se comprobó `fetch`
+y la importación del elemento web.
+
+En una sesión aislada de producción, la demo independiente emitió
+`pago-completado` con el monto ficticio de USD 22,50 tras aplicar
+`BIENVENIDA10`, y `pago-rechazado` con la tarjeta ficticia de rechazo. Los
+campos se limpiaron y los eventos no incluyeron datos de tarjeta. Esta prueba
+no realizó autenticación, envío, RPC ni escritura en Supabase.
 
 En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la integración con la aplicación compilada, configurar `VITE_MODULO_PAGO_URL=http://127.0.0.1:4174/modulo-pago.js`; el servidor Vite del módulo permite CORS a los orígenes locales de desarrollo/preview. `.env.local` está ignorado por Git y contiene esa URL solo para las pruebas locales de esta copia; sus valores de Supabase no deben compartirse. El Service Worker de la aplicación no guarda el módulo en Cache Storage.
 
@@ -397,7 +401,9 @@ En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la int
 | Rechazo de tarjeta ficticia | Reportado por el responsable: el formulario mostró el rechazo y limpió los campos; el SELECT devolvió estado `Aceptado`/`Pendiente`, campos de pago nulos y `rechazo_correcto = true`. |
 | Indisponibilidad del microfrontend | Al reportarse el error de carga, los puertos 4173 y 4174 no aceptaban conexiones. La variable `VITE_MODULO_PAGO_URL` estaba presente y coincidía con el recurso local esperado; se reiniciaron ambos previews. La recuperación se verificó por HTTP y CORS en esta sesión. |
 | Visualización de `Pagado` en una cuenta barbería | No se reportó una comprobación del estado pagado desde esa cuenta. |
-| CORS y URL pública de Render | Pendiente de publicación y configuración del origen HTTPS real. |
+| CORS y URL pública de Render | Comprobados: el header coincide con el origen principal, `fetch` responde y el custom element se importa desde la app. |
+| Demo de pago pública con datos ficticios | Aprobación, rechazo, cupón y limpieza de campos comprobados; no equivale a una confirmación de pago en Supabase. |
+| Pago integrado en una sesión de cliente | Pendiente en esta ronda: el navegador de producción no tenía una sesión Auth. |
 | Auditoría axe de la interfaz nueva | Pendiente de ejecutar la auditoría con navegador/auditoría configurada. |
 
 Las migraciones 001–004, la persistencia, la repetición idempotente mediante SQL y el rechazo de tarjeta se reportaron aplicadas/verificadas manualmente. La repetición idempotente HTTP no se realizó. Ninguno de estos resultados representa un cobro real.

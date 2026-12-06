@@ -82,3 +82,14 @@ Antes de ejecutar migraciones, ejecutar desde Supabase SQL Editor:
 | Causa del retraso HTTP 504 | La discrepancia de versión está confirmada por SQLSTATE `40001` en los registros. No fue posible consultar actividad de PostgreSQL para demostrar o descartar un bloqueo como causa de los 125 segundos; el origen exacto del timeout del gateway sigue sin confirmar. |
 
 Las vistas de cola pendiente, confirmación y conflicto resuelto se observaron en el navegador, pero no se pudieron guardar como archivos legibles del repositorio con las herramientas disponibles; no se conservan capturas vacías. Para completar el registro visual faltan `capturas/sincronizacion-offline-pendiente.png`, `capturas/sincronizacion-offline-confirmada.png`, `capturas/sincronizacion-conflicto-detectado.png` y `capturas/sincronizacion-conflicto-resuelto.png`. La captura de la transición visual a `Conflicto` también queda pendiente. No se inventan capturas ni se incorporan datos personales. Aunque 001/002 se reportaron aplicadas, no se volvieron a ejecutar.
+
+### Verificación de PWA en producción
+
+En un contexto de navegador desechable y sin sesión se abrió primero
+`https://corte-ideal.onrender.com`, se comprobó que el Service Worker quedó
+activo/controlador y se deshabilitó la red del contexto. Una solicitud de red
+de prueba falló; al recargar, el shell y el catálogo cacheados siguieron
+visibles. El contexto se cerró al terminar. Esta comprobación valida la carga
+offline de recursos públicos; no encoló ni sincronizó diseños de usuario y no
+sustituye una prueba autenticada de IndexedDB, conflictos o RPC en producción.
+La instalación mediante el prompt del navegador tampoco se ejecutó.
