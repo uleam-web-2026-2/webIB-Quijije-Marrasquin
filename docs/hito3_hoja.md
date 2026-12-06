@@ -1,20 +1,20 @@
 # Hito 3 — Corte Ideal
 
-> Estado de esta hoja: conserva los resultados anteriores de pago, Gemini y sincronización; el 504 se reconcilió en el cliente, aunque no se confirmó la causa del retraso del gateway. La migración 005 se aplicó y verificó. Los dos sitios Render ya están publicados y responden por HTTPS; esta actualización alinea Open Graph y CORS al dominio confirmado. Auth ya apunta al sitio público y mantiene las redirecciones locales.
+> Estado de esta hoja: conserva los resultados anteriores de pago, Gemini y sincronización; el 504 se reconcilió en el cliente, aunque no se confirmó la causa del retraso del gateway. La migración 005 se aplicó y verificó. Los dos sitios Render están publicados; Open Graph ya usa el dominio confirmado, pero CORS del módulo no se refleja todavía en el servicio. Auth apunta al sitio público y mantiene las redirecciones locales.
 
 ## 1. Direcciones y acceso
 
 | Recurso | Dirección/forma de acceso | Estado |
 |---|---|---|
 | Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
-| Aplicación publicada | <https://corte-ideal.onrender.com>. | Publicada; HEAD por HTTPS devolvió HTTP 200. La imagen social también respondió 200. Open Graph publicado aún apuntaba al hostname anterior; este cambio corrige los metadatos. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
+| Aplicación publicada | <https://corte-ideal.onrender.com>. | Publicada; HTTPS devuelve HTTP 200 y `og:url`/`og:image` ya usan el dominio final. La consulta de catálogo aún recibe 401 `Invalid API key` por la clave publicable incorrecta en Render. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
 | Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El responsable informa que 001–004 están aplicadas y que el SELECT del pago devolvió una fila con `pago_correcto = true`. La migración 005 se aplicó; se comprobaron RLS, permisos, política propia, triggers de registro/pago y filas existentes, sin exponer datos personales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Se reportaron pruebas con la cuenta cliente de Carlos y una cuenta independiente de prueba vinculada al perfil de barbería existente. No se publican correos ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
-| Microfrontend de pago | <https://corte-ideal-pago.onrender.com>; JavaScript en <https://corte-ideal-pago.onrender.com/modulo-pago.js>. | Publicado; ambos respondieron HTTP 200 por HTTPS. La respuesta JavaScript aún no incluía CORS en la auditoría; este cambio alinea el Blueprint al origen confirmado. No se hizo replay HTTP del pago. |
+| Microfrontend de pago | <https://corte-ideal-pago.onrender.com>; JavaScript en <https://corte-ideal-pago.onrender.com/modulo-pago.js>. | Publicado; ambos responden HTTP 200 por HTTPS, pero el recurso no envía CORS y `fetch` desde la app se bloquea. La regla de `render.yaml` requiere sincronización manual del Blueprint/Static Site. No se hizo replay HTTP del pago. |
 | Asistente | Supabase Edge Function autenticada que usa Gemini para proponer campos desde texto, fotografía o audio. | Función desplegada y las tres modalidades probadas en navegador con contenido sintético. Se aplicó, modificó y guardó explícitamente una propuesta de texto; imagen y audio se revisaron sin guardar. Ver §6 y `docs/hito3/asistente-ia.md`. |
 
-No usar una dirección local como URL de entrega. Tras el despliegue automático de este commit, volver a verificar CORS y Open Graph; para validar flujos con cuenta y correo se requiere una sesión de prueba autorizada.
+No usar una dirección local como URL de entrega. Open Graph ya se verificó en el dominio final; falta propagar CORS en Render. Para probar flujos con cuenta y correo primero debe corregirse la clave publicable del servicio y usarse una sesión autorizada.
 
 ### Configuración remota de Supabase
 
@@ -185,11 +185,11 @@ El flujo de producto que se desea medir es:
 | Criterio | Estado a la fecha de esta preparación |
 |---|---|
 | Producto terminado, conservando el trabajo previo | Parcial: Auth, perfiles/roles, diseños y envíos remotos se implementaron; 001/002 se reportaron aplicadas. Faltan pruebas reales de extremo a extremo. Persisten los flujos locales heredados. |
-| Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Parcial: los sitios y la imagen responden por HTTPS; Auth y confirmación de correo están configurados. El HTML/CORS desplegados aún requieren reflejar la corrección de dominios incluida en este commit. |
+| Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Parcial: sitios, imagen y Open Graph correctos por HTTPS; Auth y confirmación obligatoria configurados. CORS del módulo no se refleja en Render y la clave publicable inválida impide los flujos autenticados. |
 | Pruebas con cinco usuarios fuera del curso | Pendiente: [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md) contiene tres tareas, consentimiento y plantillas vacías; no hay participantes, respuestas ni resultados. Los anexos originales no están disponibles para cotejo. |
 | Cupón, tabla de embudo y analítica externa | Parcial: `ref=tiktok` y `ref=prueba` ofrecen BIENVENIDA10; pruebas locales cubren la atribución y el elemento público. La migración 005 está aplicada y su RLS/triggers fueron verificados. GA4 depende de un ID real y consentimiento; los nombres exactos del anexo requieren la rúbrica fuente. |
 | Operación offline con IndexedDB, sync y conflictos | Parcial: migración localStorage→IndexedDB comprobada en preview aislado y no hubo alertas de IndexedDB en la recarga autenticada. Se confirmó una sincronización real de diseño sintético; la prueba concurrente quedó pendiente por `upstream request timeout`. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
-| Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript, build y URL pública independientes; pago remoto, persistencia, idempotencia SQL y rechazo reportados. No se hizo replay HTTP; se verifica la propagación CORS en producción tras este commit. Contrato oficial en §5. |
+| Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript, build y URL pública independientes; pago remoto, persistencia, idempotencia SQL y rechazo reportados. No se hizo replay HTTP; falta activar CORS en el Static Site existente. Contrato oficial en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |
 | Gemini mediante Edge Function | Parcial: función desplegada, secretos configurados por el responsable, pruebas simuladas y tres modalidades verificadas con datos sintéticos; faltan revisión de cuota/condiciones y validación de accesibilidad con usuarios. |
 | Decisiones técnicas | Parcial: decisiones de preparación en [`decisiones.md`](./decisiones.md); las que dependen de implementación/usuarios quedan pendientes. |

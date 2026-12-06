@@ -9,13 +9,16 @@ desde la rama `hito3-pago`:
 - Microfrontend Lit: <https://corte-ideal-pago.onrender.com>
 - JavaScript: <https://corte-ideal-pago.onrender.com/modulo-pago.js>
 
-En la comprobación de esta publicación, las dos páginas y el archivo JavaScript
-respondieron HTTP 200 por HTTPS; la imagen social, el manifest y `sw.js` también
-respondieron HTTP 200. La inspección encontró que el HTML publicado aún usaba
-`corte-ideal-web.onrender.com` en Open Graph y que el JavaScript de pago no
-devolvía `Access-Control-Allow-Origin`. Este commit actualiza `index.html` y el
-Blueprint al hostname confirmado; después del despliegue automático deben
-revalidarse ambas cabeceras/respuestas antes de dar el cambio por propagado.
+Las dos páginas y el archivo JavaScript respondieron HTTP 200 por HTTPS; la
+imagen social, el manifest y `sw.js` también respondieron HTTP 200. El commit
+`d2d0d0d` se publicó en `hito3-pago` y el HTML del sitio principal se actualizó:
+`og:url` y `og:image` ya usan `corte-ideal.onrender.com`. Sin embargo, la
+respuesta del JavaScript de pago todavía no incluye
+`Access-Control-Allow-Origin`; una prueba `fetch` desde la aplicación fue
+bloqueada por CORS. El cambio del Blueprint no se reflejó en el servicio
+existente; sincronizar el Blueprint o configurar la cabecera en el Static Site
+de Render y volver a probar. El Service Worker quedó registrado y controlando
+la página; no se completó el prompt/flujo de instalación de PWA.
 
 ## Despliegue
 
@@ -29,12 +32,16 @@ revalidarse ambas cabeceras/respuestas antes de dar el cambio por propagado.
      el equipo. La aplicación muestra que el contacto está pendiente si falta.
 3. Los servicios ejecutan `npm ci && npm run build`; el sitio principal publica
    `dist` y el de pago usa `modulo-pago` como directorio raíz y publica su propio
-   `dist`. El commit con los metadatos/CORS actualizados debe activar el
-   despliegue automático de ambos.
-4. Verifica después del build que el archivo JavaScript devuelve
+   `dist`. El commit `d2d0d0d` actualizó el HTML público automáticamente.
+4. En el Static Site `corte-ideal-pago`, configura la regla de headers para
+   `/modulo-pago.js` con `Access-Control-Allow-Origin:
+   https://corte-ideal.onrender.com` y `Access-Control-Allow-Methods: GET,
+   HEAD, OPTIONS`, o sincroniza el Blueprint existente con esos valores. La
+   regla declarada en `render.yaml` no se reflejó en el servicio desplegado.
+5. Verifica después del cambio que el archivo JavaScript devuelve
    `Access-Control-Allow-Origin: https://corte-ideal.onrender.com` y que el HTML
    publicado apunta a la misma URL en `og:url` y `og:image`.
-5. Si cambia un dominio, actualiza `index.html`, `render.yaml`, el valor
+6. Si cambia un dominio, actualiza `index.html`, `render.yaml`, el valor
    `VITE_MODULO_PAGO_URL` y el origen de la función en Supabase antes de volver
    a construir.
 
@@ -72,6 +79,12 @@ se puede corregir desde esta sesión. En Render, abre el servicio
 `corte-ideal-web` → **Environment**, actualiza `VITE_SUPABASE_PUBLISHABLE_KEY`
 con el valor ya válido de `.env.local` directamente en el campo y redeploya el
 servicio. No lo compartas por chat, Git, capturas ni documentación.
+
+En la interfaz pública se verificaron los formularios, el marcador visible de
+`BIENVENIDA10` tanto con `?ref=prueba` como con `?ref=tiktok`, y los seis
+apartados del aviso de privacidad. No se añadió una captura de producción al
+repositorio: la captura visual del marcador no se pudo exportar como un archivo
+válido desde el navegador integrado.
 
 Hasta completar esa acción, la interfaz pública muestra el cupón y los
 formularios, pero no puede cargar el catálogo remoto ni probar el inicio de

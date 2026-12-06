@@ -46,6 +46,7 @@ permite CORS únicamente desde `https://corte-ideal.onrender.com`. La respuesta
 del archivo debe incluir `Access-Control-Allow-Origin` con ese origen; cada
 cambio de dominio requiere actualizar el Blueprint y volver a compilar la app
 principal. La publicación revisada aún no enviaba esa cabecera; confirmar el
-resultado después del despliegue automático del Blueprint. No se trata de una
+resultado después de sincronizar el Blueprint o actualizar el Static Site en
+Render; el commit `d2d0d0d` no propagó la regla al servicio desplegado. No se trata de una
 pasarela ni de un cobro real. El módulo necesita conexión y queda fuera de las
 cachés offline.
