@@ -1,6 +1,6 @@
 # Hito 3 — Corte Ideal
 
-> Estado de esta hoja: actualizado con resultados reales de pago, pruebas multimodales del asistente y sincronización offline. La detección/resolución del conflicto remoto sigue pendiente tras dos respuestas HTTP 504.
+> Estado de esta hoja: actualizado con resultados reales de pago, pruebas multimodales del asistente, sincronización offline y resolución sintética de conflicto. El 504 se reconcilió en el cliente; el origen del retraso del gateway no quedó confirmado.
 
 ## 1. Direcciones y acceso
 
@@ -93,9 +93,9 @@ La operación offline es **guardar o actualizar un diseño de corte del cliente 
 
 ### Estado y limitación
 
-La capa local, los borradores por usuario, la persistencia de diseños y la cola ya están implementados. El cliente no presenta un cambio como guardado en Supabase antes de confirmación. Según confirmación del responsable, las migraciones 001 y 002 se ejecutaron manualmente y devolvieron `Success. No rows returned`; no se repitieron ni se verificaron de forma independiente en este bloque. Por ello, la sincronización real, la idempotencia en PostgreSQL, el conflicto entre dos sesiones y la prueba de respuesta perdida siguen sin validación de extremo a extremo.
+La capa local, los borradores por usuario, la persistencia de diseños y la cola están implementados. El cliente no presenta un cambio como guardado en Supabase antes de confirmación. Según confirmación del responsable, las migraciones 001 y 002 se ejecutaron manualmente y devolvieron `Success. No rows returned`; no se repitieron. El 6 de diciembre de 2026 se verificaron sincronizaciones reales con diseños sintéticos y la resolución explícita de un conflicto: tras un HTTP 504, la versión remota se recuperó bajo RLS, la copia local se conservó y, tras reaplicarla, una operación nueva obtuvo HTTP 200. La discrepancia de versión SQLSTATE `40001` consta en los registros, pero la demora de 125 segundos no pudo atribuirse de forma concluyente a bloqueos de PostgreSQL. La idempotencia de la RPC sigue sin repetición HTTP; la prueba con rollback descrita para pagos no es evidencia de idempotencia de sincronización.
 
-No volver a ejecutar 001, 002 ni 003. Para un nuevo diagnóstico de solo lectura, `docs/hito3/migraciones/diagnostico_solo_lectura.sql` puede ejecutarse desde Supabase SQL Editor. La corrección de las RPC está en `docs/hito3/migraciones/004_corregir_ambiguedad_usuario_id.sql` y requiere aplicación manual. Los resultados locales de las pruebas y sus limitaciones se registran en `docs/hito3/sincronizacion-offline.md`.
+No volver a ejecutar 001, 002 ni 003. Para un nuevo diagnóstico de solo lectura, `docs/hito3/migraciones/diagnostico_solo_lectura.sql` puede ejecutarse desde Supabase SQL Editor. La corrección de las RPC está en `docs/hito3/migraciones/004_corregir_ambiguedad_usuario_id.sql` y requiere aplicación manual. Los resultados locales, el `DataCloneError` corregido y las limitaciones de diagnóstico/capturas se registran en `docs/hito3/sincronizacion-offline.md`.
 
 ## 5. El contrato del módulo de pago
 
