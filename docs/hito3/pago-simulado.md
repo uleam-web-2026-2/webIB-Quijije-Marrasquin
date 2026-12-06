@@ -365,15 +365,18 @@ Tras el rechazo, el resultado esperado es `Aceptado`, `Pendiente` y `NULL` en `m
 
 ## Publicación independiente en Render
 
-No se ha configurado Render ni existe todavía una URL pública del módulo. Para publicarlo sin inventar un dominio:
+Los sitios independientes están publicados:
 
-1. Crear un Static Site independiente desde el repositorio.
-2. **Root Directory:** `modulo-pago`.
-3. **Build Command:** `npm ci && npm run build`.
-4. **Publish Directory:** `dist`.
-5. Configurar en Render una cabecera `Access-Control-Allow-Origin` con el origen HTTPS exacto de la aplicación principal. No usar `*`; el origen definitivo se configura cuando se conozca el dominio real.
-6. La URL del recurso deberá terminar en `/modulo-pago.js`.
-7. En el entorno de build de la aplicación principal, configurar `VITE_MODULO_PAGO_URL` con la URL HTTPS real del recurso y volver a compilar.
+- Aplicación: <https://corte-ideal.onrender.com>
+- Módulo: <https://corte-ideal-pago.onrender.com>
+- Recurso ES: <https://corte-ideal-pago.onrender.com/modulo-pago.js>
+
+Las tres rutas respondieron HTTP 200 por HTTPS. `render.yaml` configura
+`VITE_MODULO_PAGO_URL` con el recurso independiente y restringe
+`Access-Control-Allow-Origin` a `https://corte-ideal.onrender.com`. La auditoría
+inicial detectó que el recurso publicado aún no enviaba CORS; el cambio del
+Blueprint en este commit debe propagarse con el despliegue automático y requiere
+una nueva verificación de cabeceras antes de cerrar esa comprobación.
 
 En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la integración con la aplicación compilada, configurar `VITE_MODULO_PAGO_URL=http://127.0.0.1:4174/modulo-pago.js`; el servidor Vite del módulo permite CORS a los orígenes locales de desarrollo/preview. `.env.local` está ignorado por Git y contiene esa URL solo para las pruebas locales de esta copia; sus valores de Supabase no deben compartirse. El Service Worker de la aplicación no guarda el módulo en Cache Storage.
 

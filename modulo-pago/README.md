@@ -43,10 +43,14 @@ se transmiten.
 
 ## Publicación
 
-La publicación independiente en Render y la configuración CORS del origen HTTPS
-final siguen pendientes. Configura `VITE_MODULO_PAGO_URL` en el build de la
-aplicación principal con la URL HTTPS de `modulo-pago.js`; no uses una URL
-ficticia ni habilites CORS abierto en producción.
+El módulo está publicado en Render en
+<https://corte-ideal-pago.onrender.com>; el archivo ES independiente es
+<https://corte-ideal-pago.onrender.com/modulo-pago.js>. La aplicación principal
+está en <https://corte-ideal.onrender.com>. `render.yaml` configura
+`VITE_MODULO_PAGO_URL` y limita CORS al origen HTTPS de esa aplicación; no uses
+una URL ficticia ni habilites CORS abierto en producción. La respuesta
+publicada aún no incluía la cabecera CORS durante la auditoría; volver a
+verificarla después del redeploy de este Blueprint.
 
 Consulta [`LEEME.md`](./LEEME.md) y
 [`../docs/hito3/pago-simulado.md`](../docs/hito3/pago-simulado.md) para el

@@ -33,15 +33,19 @@ El atributo booleano opcional `elegible` permite rechazar pedidos no elegibles.
 
 El cupón `BIENVENIDA10` descuenta 10 % con redondeo a centavos. Un cupón inválido no aplica descuento. Lit valida el formulario y simula 1500 ms de procesamiento. El servidor de Corte Ideal vuelve a comprobar elegibilidad, precio y cupón antes de actualizar el estado.
 
-## Publicación en Render (pendiente)
+## Publicación en Render
 
-Crear un Static Site independiente con:
+Los sitios estáticos independientes están publicados con HTTPS:
 
-- **Root Directory:** `modulo-pago`
-- **Build Command:** `npm ci && npm run build`
-- **Publish Directory:** `dist`
-- **CORS:** permitir el origen HTTPS final de Corte Ideal en la respuesta del archivo JavaScript; no usar `*` en producción.
-- **URL del archivo:** `https://<dominio-real-del-modulo>/modulo-pago.js`
-- **Aplicación principal:** configurar `VITE_MODULO_PAGO_URL` con esa URL HTTPS antes de compilar/publicar Corte Ideal.
+- Aplicación principal: <https://corte-ideal.onrender.com>
+- Módulo de pago: <https://corte-ideal-pago.onrender.com>
+- JavaScript del módulo: <https://corte-ideal-pago.onrender.com/modulo-pago.js>
 
-No existe todavía una URL pública y no se afirma que Render esté configurado. No se trata de una pasarela ni de un cobro real. El módulo necesita conexión y queda fuera de las cachés offline.
+`render.yaml` fija `VITE_MODULO_PAGO_URL` al recurso JavaScript anterior y
+permite CORS únicamente desde `https://corte-ideal.onrender.com`. La respuesta
+del archivo debe incluir `Access-Control-Allow-Origin` con ese origen; cada
+cambio de dominio requiere actualizar el Blueprint y volver a compilar la app
+principal. La publicación revisada aún no enviaba esa cabecera; confirmar el
+resultado después del despliegue automático del Blueprint. No se trata de una
+pasarela ni de un cobro real. El módulo necesita conexión y queda fuera de las
+cachés offline.

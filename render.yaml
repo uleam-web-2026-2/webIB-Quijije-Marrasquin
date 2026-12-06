@@ -36,7 +36,7 @@ services:
     headers:
       - path: /modulo-pago.js
         name: Access-Control-Allow-Origin
-        value: https://corte-ideal-web.onrender.com
+        value: https://corte-ideal.onrender.com
       - path: /modulo-pago.js
         name: Access-Control-Allow-Methods
         value: GET, HEAD, OPTIONS
