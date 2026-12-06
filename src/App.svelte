@@ -991,9 +991,10 @@
         datos.estilo_barba?.trim(),
       );
       const ahora = new Date().toISOString();
+      const datosCopia = { ...datos };
       const optimista: DisenoCorteSupabase = {
         ...remoto,
-        ...datos,
+        ...datosCopia,
         estado_diseno: remoto.estado_diseno === 'Borrador' && completo
           ? 'Personalizado'
           : remoto.estado_diseno,
@@ -1003,6 +1004,7 @@
         ...operacion,
         idOperacion: crypto.randomUUID(),
         tipo: 'actualizar',
+        datos: datosCopia,
         versionEsperada: remoto.actualizado_en,
         estado: 'pendiente',
         creadaEn: ahora,

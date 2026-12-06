@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "test:offline": "node --experimental-strip-types --test src/lib/reconciliacionOffline.test.mjs",
     "test:asistente": "node --experimental-strip-types --test supabase/functions/asistente/handler.test.mjs",
     "check:asistente": "tsc -p supabase/functions/asistente/tsconfig.json"
   },

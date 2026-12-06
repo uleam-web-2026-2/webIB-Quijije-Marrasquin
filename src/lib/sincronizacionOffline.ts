@@ -11,6 +11,7 @@ import {
 import { obtenerDisenoConEstiloPorId, type DisenoConEstilo } from './consultasSupabase';
 import { supabase } from './supabase';
 import type { DisenoCorte } from '../tipos';
+import { clasificarResultadoAmbiguo } from './reconciliacionOffline';
 
 const intentosMaximos = 5;
 const duracionCandadoMs = 10 * 60 * 1000;
@@ -46,6 +47,12 @@ function esConflicto(error: unknown): boolean {
   const detalle = obtenerError(error);
   return detalle.code === '40001' ||
     detalle.message?.toLowerCase().includes('cambió desde que se guardó localmente') === true;
+}
+
+function esTimeoutUpstream(error: unknown): boolean {
+  const detalle = obtenerError(error);
+  return detalle.status === 504 ||
+    detalle.message?.toLowerCase().includes('upstream request timeout') === true;
 }
 
 function esErrorTemporal(error: unknown): boolean {
@@ -155,9 +162,10 @@ async function procesarOperacion(
   } catch (error) {
     if (esSesionRechazada(error)) return 'autenticacion';
 
-    if (esConflicto(error)) {
-      let disenoRemoto: DisenoCorte | null = null;
-      let errorLecturaRemota = '';
+    const conflictoExplicito = esConflicto(error);
+    let disenoRemoto: DisenoCorte | null = null;
+    let errorLecturaRemota = '';
+    if (conflictoExplicito || esTimeoutUpstream(error)) {
       try {
         disenoRemoto = await buscarDisenoRemoto(operacionPersistida.idDiseno);
       } catch (errorRemoto) {
@@ -165,14 +173,30 @@ async function procesarOperacion(
           ? ` No se pudo recuperar la versión remota: ${errorRemoto.message}`
           : ' No se pudo recuperar la versión remota.';
       }
-      await actualizarOperacionOffline({
-        ...operacionPersistida,
-        estado: 'conflicto',
-        mensajeError: `${mensajeDeError(error)}${errorLecturaRemota}`,
-        disenoRemoto,
-      });
-      await actualizarEstadoDisenoOffline(propietarioId, operacionPersistida.idDiseno, 'conflicto');
-      return 'conflicto';
+
+      const resultadoRemoto = clasificarResultadoAmbiguo(operacionPersistida, disenoRemoto);
+      if (resultadoRemoto === 'sincronizado' && disenoRemoto) {
+        await guardarDisenoRemotoEnIndexedDb(propietarioId, disenoRemoto, 'sincronizado');
+        const eliminada = await quitarOperacionOffline(
+          operacionPersistida.idOperacion,
+          propietarioId,
+        );
+        if (!eliminada) {
+          throw new Error('Supabase confirmó el diseño, pero la operación local pertenece a otra cuenta y no se eliminó.');
+        }
+        return 'sincronizado';
+      }
+
+      if (conflictoExplicito || resultadoRemoto === 'conflicto') {
+        await actualizarOperacionOffline({
+          ...operacionPersistida,
+          estado: 'conflicto',
+          mensajeError: `${mensajeDeError(error)}${errorLecturaRemota}`,
+          disenoRemoto,
+        });
+        await actualizarEstadoDisenoOffline(propietarioId, operacionPersistida.idDiseno, 'conflicto');
+        return 'conflicto';
+      }
     }
 
     const intentos = operacionPersistida.intentos + 1;
@@ -184,7 +208,7 @@ async function procesarOperacion(
       estado: reintentar ? 'reintento' : 'error',
       intentos,
       reintentarEn: reintentar ? new Date(Date.now() + demoraMs).toISOString() : null,
-      mensajeError: mensajeDeError(error),
+      mensajeError: `${mensajeDeError(error)}${errorLecturaRemota}`,
     };
     await actualizarOperacionOffline(siguiente);
     await actualizarEstadoDisenoOffline(propietarioId, operacionPersistida.idDiseno, 'error');
