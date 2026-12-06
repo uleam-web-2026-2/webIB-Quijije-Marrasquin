@@ -59,19 +59,19 @@ Se utilizó asistencia de inteligencia artificial para organizar y revisar la do
 
 **Estado:** IndexedDB, los borradores por cuenta y la cola persistente están implementados en el cliente. Cada operación conserva un UUID estable, el usuario propietario, el diseño, la versión esperada, los intentos y el estado. La interfaz mantiene separadas la copia local y la confirmación remota. La cola valida la sesión con Supabase, procesa únicamente la partición del usuario, limita los reintentos y conserva el payload tras el primer intento para que la idempotencia no pueda reutilizarse con datos distintos.
 
-La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la RPC idempotente y la precondición atómica de versión. Las migraciones 001 y 002 no se han aplicado en Supabase; por ello, el procesamiento remoto, los casos de conflicto con datos reales y la verificación de una respuesta perdida quedan pendientes de despliegue y prueba. La migración de `localStorage` es idempotente y verifica la lectura completa antes de considerar finalizada la copia; nunca borra el origen.
+La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la RPC idempotente y la precondición atómica de versión. Según confirmación del responsable, las migraciones 001 y 002 se ejecutaron manualmente en Supabase y devolvieron `Success. No rows returned`; no se volvieron a ejecutar ni se verificaron de forma independiente en este bloque. El procesamiento remoto, los casos de conflicto con datos reales y la verificación de una respuesta perdida quedan pendientes de prueba. La migración de `localStorage` es idempotente y verifica la lectura completa antes de considerar finalizada la copia; nunca borra el origen.
 
 ### Pago exclusivamente online
 
 **Decisión:** el pago será exclusivamente una simulación online, habilitada para un envío aceptado cuyo costo sea mayor que cero. `Pagado` será estado de pago separado de los estados de envío; solo el resultado exitoso validado podrá establecerlo, nunca una selección manual. No se aceptarán tarjetas reales ni se almacenarán PAN, vencimiento o código de seguridad.
 
-**Estado:** el esquema documentado conserva la línea base anterior. La migración Hito 3 propone costo nullable y `estado_pago`, pero no se ha ejecutado. El módulo y la validación server-side del resultado simulado quedan pendientes; no habrá transición manual a `Pagado`.
+**Estado:** el responsable informa que 001 se ejecutó manualmente. El microfrontend Lit, los eventos mínimos, el cupón y la integración online están implementados. La migración 003 para confirmar el pago simulado de forma idempotente está preparada, pero no se ha ejecutado. No se afirma que haya ocurrido un cobro real ni se permite una transición manual a `Pagado`.
 
 ### Lit y aplicación de pago independiente
 
 **Decisión:** construir el elemento web `modulo-pago` con Lit y TypeScript dentro de `modulo-pago/`, con dependencias, compilación y publicación independientes. La aplicación principal lo cargará como módulo ES. Los atributos y eventos oficiales, y la estructura de `detail`, se especifican en `docs/hito3_hoja.md` §5 y deben coincidir exactamente con el código posterior.
 
-**Estado:** contrato documentado; módulo, build independiente, integración y dirección pública pendientes. Los números de tarjeta de prueba solo se usarán dentro del simulador y nunca se emitirán como detalles de evento ni se registrarán o almacenarán.
+**Estado:** módulo Lit/TypeScript, build independiente, demostración ficticia e integración dinámica implementados localmente. Dirección pública Render, CORS de producción, `VITE_MODULO_PAGO_URL` y confirmación de pago tras ejecutar 003 siguen pendientes. Las tarjetas de prueba solo se comparan dentro del simulador y nunca se emiten como detalle, registran ni almacenan.
 
 ### Asistente con Gemini
 

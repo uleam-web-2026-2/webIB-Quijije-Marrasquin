@@ -42,7 +42,7 @@ Hay sincronización al recuperar la conexión, al cargar el perfil cliente y med
 
 La RPC propuesta es `SECURITY INVOKER`: las escrituras sobre diseños siguen sujetas a las políticas RLS aplicadas por la migración 001. La tabla de idempotencia tiene políticas y permisos por usuario; su acceso se restringe al propietario autenticado. La RPC compara propietario, estado editable y versión en una transacción. Registra el UUID y payload de la operación junto con el cambio. Al repetir un UUID con payload idéntico, devuelve el resultado solo si su versión no cambió posteriormente; si cambió, responde conflicto. No se hace merge automático ni “última escritura gana”. Al reaplicar explícitamente un conflicto sobre una versión remota editable, el reemplazo local se persiste en la misma transacción de IndexedDB y el conflicto anterior queda como resuelto en el historial; una versión Finalizada no puede reabrirse.
 
-**Estado de despliegue:** migraciones 001 y 002 no ejecutadas. Por tanto, la RPC idempotente todavía no está disponible en Supabase y ninguna prueba de sincronización remota o conflicto real se declara aprobada.
+**Estado de despliegue:** según confirmación del responsable, las migraciones 001 y 002 se ejecutaron manualmente y devolvieron `Success. No rows returned`. No se repitieron ni se verificó su estado mediante acceso remoto durante este bloque. La RPC y el control idempotente aún requieren pruebas funcionales con cuentas autorizadas; no se declara aprobada una prueba de sincronización remota o conflicto real.
 
 ## Service Worker y catálogo
 
@@ -55,7 +55,7 @@ Los estilos y la fecha se conservan también en IndexedDB para el modo offline. 
 Antes de ejecutar migraciones, ejecutar desde Supabase SQL Editor:
 
 1. `docs/hito3/migraciones/diagnostico_solo_lectura.sql` — consultas de solo lectura y conteos agregados sin valores de negocio.
-2. Revisar resultados antes de considerar `001_roles_diseno_envios.sql` y `002_sincronizacion_offline.sql`. Ninguna modificación remota se ejecuta desde la aplicación ni como parte de esta implementación.
+2. No volver a ejecutar 001 ni 002 según la confirmación recibida. Revisar el preflight de cada migración pendiente antes de aplicarla. Ninguna modificación remota se ejecuta desde la aplicación ni como parte de esta implementación.
 
 | Comprobación | Resultado |
 |---|---|

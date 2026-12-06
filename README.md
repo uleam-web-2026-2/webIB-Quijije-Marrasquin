@@ -37,6 +37,7 @@ Aplicación web para personalizar diseños de corte y compartirlos con barbería
 
 ## ☁️ Integración con Supabase
 * **Project URL** y **publishable key:** se configuran localmente mediante `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`; no publicar sus valores.
+* **Módulo de pago simulado:** configurar `VITE_MODULO_PAGO_URL` con la URL HTTPS del recurso independiente `modulo-pago.js` en el entorno de build. Para desarrollo/preview local puede usarse `http://127.0.0.1:4174/modulo-pago.js`. El módulo no procesa pagos reales.
 
 ## 🔎 Estado de validación
 Validar el proyecto con `npm run check` y `npm run build`. El flujo de pago simulado independiente, la cola offline IndexedDB y el asistente Gemini siguen pendientes.

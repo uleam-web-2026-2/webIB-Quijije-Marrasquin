@@ -3,8 +3,9 @@
 -- conserva la línea base de Hito 2 y no debe ejecutarse como parte de esta
 -- actualización local. El delta propuesto para Hito 3 está en
 -- docs/hito3/migraciones/001_roles_diseno_envios.sql; la cola idempotente se
--- agrega incrementalmente en 002_sincronizacion_offline.sql. Ninguna migración
--- se ha aplicado en Supabase.
+-- agrega incrementalmente en 002_sincronizacion_offline.sql. Según confirmación
+-- del responsable, 001 y 002 se ejecutaron manualmente en Supabase; 003 sigue
+-- pendiente. Este esquema es documentación, no debe ejecutarse como migración.
 
 -- Clientes de la aplicación. usuario_id puede ser NULL para registros de demostración.
 CREATE TABLE IF NOT EXISTS public.clientes (
@@ -204,6 +205,11 @@ CREATE POLICY "Clientes actualizan sus propios disenos"
 -- public.envios_diseno.costo_servicio NUMERIC(10,2) NULL.
 -- public.envios_diseno.estado_pago TEXT NOT NULL DEFAULT 'Pendiente',
 --   limitado a 'Pendiente' o 'Pagado'.
--- La migración añade unicidad de (id_diseno, id_barberia), trigger de perfil,
--- validación de transiciones de diseño, funciones RPC de perfiles/envíos,
--- políticas RLS y privilegios por columna. No se afirma que esté desplegado.
+-- public.envios_diseno.monto_pagado NUMERIC(10,2) NULL,
+--   cupon_aplicado TEXT NULL y referencia_pago UUID NULL, añadidos por
+--   003_pago_simulado.sql. La referencia tiene unicidad parcial y la RPC
+--   hito3_confirmar_pago_simulado calcula el total desde el costo del envío.
+-- La migración 001 añade unicidad de (id_diseno, id_barberia), trigger de perfil,
+-- validación de transiciones de diseño, RPC de perfiles/envíos, políticas RLS y
+-- privilegios por columna. La migración 002 agrega la sincronización offline.
+-- El responsable informa que 001/002 se aplicaron; 003 no se ha ejecutado.
