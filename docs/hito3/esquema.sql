@@ -4,7 +4,10 @@
 -- actualización local. El delta propuesto para Hito 3 está en
 -- docs/hito3/migraciones/001_roles_diseno_envios.sql; la cola idempotente se
 -- agrega incrementalmente en 002_sincronizacion_offline.sql. Según confirmación
--- del responsable, 001/002/003/004 se ejecutaron manualmente. Este esquema es
+-- del responsable, 001/002/003/004 se ejecutaron manualmente. La migración 005
+-- se aplicó manualmente y se verificaron tabla, RLS, privilegios y triggers. La medición
+-- incremental de atribución y conversión está en
+-- docs/hito3/migraciones/005_analitica_conversion_cupon.sql. Este esquema es
 -- documentación, no debe ejecutarse como migración.
 
 -- Clientes de la aplicación. usuario_id puede ser NULL para registros de demostración.
@@ -215,3 +218,39 @@ CREATE POLICY "Clientes actualizan sus propios disenos"
 -- El responsable informa que 001/002/003/004 se aplicaron. La migración
 -- 004_corregir_ambiguedad_usuario_id.sql reemplaza solo las RPC de envío y
 -- respuesta para evitar la ambigüedad 42702.
+
+-- Modelo de atribución y conversión definido por la migración 005.
+-- La tabla contiene una fila por usuario; el origen se limita a valores
+-- normalizados y la conversión solo se registra tras confirmar pago con cupón.
+CREATE TABLE IF NOT EXISTS public.hito3_eventos_conversion (
+  usuario_id UUID PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
+  origen TEXT NOT NULL DEFAULT 'no_disponible'
+    CHECK (origen IN ('tiktok', 'prueba', 'directo', 'otro', 'no_disponible')),
+  fecha_llegada TIMESTAMPTZ,
+  fecha_registro TIMESTAMPTZ NOT NULL,
+  fecha_operacion_cupon TIMESTAMPTZ,
+  codigo_cupon TEXT
+    CHECK (codigo_cupon IS NULL OR codigo_cupon = 'BIENVENIDA10'),
+  id_envio UUID UNIQUE REFERENCES public.envios_diseno (id_envio) ON DELETE SET NULL,
+  CONSTRAINT hito3_conversion_cupon_fecha_consistente CHECK (
+    (fecha_operacion_cupon IS NULL AND codigo_cupon IS NULL)
+    OR
+    (fecha_operacion_cupon IS NOT NULL AND codigo_cupon = 'BIENVENIDA10')
+  ),
+  CONSTRAINT hito3_conversion_envio_fecha_consistente CHECK (
+    id_envio IS NULL OR fecha_operacion_cupon IS NOT NULL
+  )
+);
+
+ALTER TABLE public.hito3_eventos_conversion ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.hito3_eventos_conversion FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.hito3_eventos_conversion TO authenticated;
+
+CREATE POLICY hito3_eventos_conversion_select_own
+  ON public.hito3_eventos_conversion
+  FOR SELECT TO authenticated
+  USING (usuario_id = (SELECT auth.uid()));
+
+-- La migración 005 define triggers para crear la fila al registrar Auth y
+-- registrar la primera conversión desde una transición validada a Pagado.
+-- No se infieren fechas de llegada ni conversión para datos históricos.

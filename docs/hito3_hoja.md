@@ -1,14 +1,14 @@
 # Hito 3 — Corte Ideal
 
-> Estado de esta hoja: conserva los resultados anteriores de pago, Gemini y sincronización; el 504 se reconcilió en el cliente, aunque no se confirmó la causa del retraso del gateway. Este bloque añade privacidad, analítica opcional y preparación de publicación. La aplicación y el módulo todavía no están desplegados; Auth, CORS y Open Graph aún requieren comprobación remota.
+> Estado de esta hoja: conserva los resultados anteriores de pago, Gemini y sincronización; el 504 se reconcilió en el cliente, aunque no se confirmó la causa del retraso del gateway. La migración 005 se aplicó y verificó en Supabase. Render aún requiere inicio de sesión, despliegue y verificación real.
 
 ## 1. Direcciones y acceso
 
 | Recurso | Dirección/forma de acceso | Estado |
 |---|---|---|
 | Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
-| Aplicación publicada | Blueprint `render.yaml`; dominio HTTPS previsto `https://corte-ideal-web.onrender.com`. | Preparada, no desplegada ni comprobada públicamente. El módulo separado y su CORS están definidos en el Blueprint. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
-| Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El responsable informa que 001–004 están aplicadas y que el SELECT del pago devolvió una fila con `pago_correcto = true`. No se imprimieron credenciales. |
+| Aplicación publicada | Blueprint `render.yaml`; dominio HTTPS previsto `https://corte-ideal-web.onrender.com`. | Aún no desplegada; las URLs previstas devuelven 404 y Render muestra el inicio de sesión. El módulo separado y su CORS están definidos en el Blueprint. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
+| Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El responsable informa que 001–004 están aplicadas y que el SELECT del pago devolvió una fila con `pago_correcto = true`. La migración 005 se aplicó; se comprobaron RLS, permisos, política propia, triggers de registro/pago y filas existentes, sin exponer datos personales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Se reportaron pruebas con la cuenta cliente de Carlos y una cuenta independiente de prueba vinculada al perfil de barbería existente. No se publican correos ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
 | Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente, flujo remoto con persistencia, idempotencia SQL y rechazo reportados. No se hizo replay HTTP. URL pública y CORS de producción pendientes. |
@@ -19,7 +19,7 @@ No usar una dirección local como URL de entrega. Antes de presentar la aplicaci
 ### Acciones manuales de Supabase pendientes
 
 1. Las migraciones 001, 002, 003 y 004 se reportaron como ejecutadas manualmente; no volver a ejecutarlas.
-2. En Auth, habilitar confirmación de correo y agregar las URLs locales/de producción que correspondan a los redirect URLs permitidos; verificar las plantillas de confirmación y recuperación.
+2. Confirmación obligatoria de correo está habilitada en Auth. El `Site URL` observado sigue en `http://localhost:3000` y no había redirect URLs permitidas; establecer la URL HTTPS pública y sus redirects después de desplegar y verificar Render.
 3. La cuenta de prueba de barbería se reportó creada y vinculada al registro existente de El Patrón — Manta; no duplicar ese registro ni modificar la cuenta de Carlos. Para otras barberías, la asignación sigue siendo administrativa y debe conservar un único rol por cuenta.
 4. El costo de USD 10.00 se usó como dato simulado de prueba, no como precio comercial confirmado. Para producción, acordar el precio antes de configurarlo; un costo `NULL` no permite el pago.
 
@@ -178,7 +178,7 @@ El flujo de producto que se desea medir es:
 5. Aceptación o rechazo.
 6. Inicio de pago simulado elegible y resultado.
 
-`BIENVENIDA10` se conserva cuando la URL contiene `ref=tiktok` y se aplica en el módulo de pago simulado elegible; el elemento Lit expone el código mediante `data-cupon` sin cambiar el atributo funcional `cupon`. Se implementaron eventos GA4 opcionales, con consentimiento explícito, fecha UTC ISO y campos mínimos; el script externo no se carga hasta consentimiento y un ID válido. El ID no está configurado, por lo que la analítica no está activa en este checkout. La fuente original de la rúbrica y sus nombres exactos de eventos/fechas no están en el repositorio: cotejar antes de afirmar cumplimiento literal. No registrar cuentas, identificadores ni resultados de participantes inexistentes.
+`BIENVENIDA10` se conserva para `ref=tiktok`; `ref=prueba` ofrece el mismo cupón y muestra `data-cupon="BIENVENIDA10"` en un elemento visible incluso sin sesión, para la comprobación automática. La migración 005 registra una fila por cuenta con origen normalizado, fecha de llegada disponible, fecha real de registro y primera conversión únicamente tras un pago `Pagado` confirmado con cupón. RLS permite consultar solo la fila propia y deniega escrituras directas a los roles cliente/anónimo. GA4 sigue opcional: el script externo no se carga hasta tener un ID válido y consentimiento explícito. No inferir las fechas históricas que no se almacenaron. La fuente original de la rúbrica y sus nombres exactos de eventos/fechas no están en el repositorio: cotejar antes de afirmar cumplimiento literal. No registrar cuentas, identificadores ni resultados de participantes inexistentes.
 
 ## 8. Recuadro de cumplimiento
 
@@ -187,7 +187,7 @@ El flujo de producto que se desea medir es:
 | Producto terminado, conservando el trabajo previo | Parcial: Auth, perfiles/roles, diseños y envíos remotos se implementaron; 001/002 se reportaron aplicadas. Faltan pruebas reales de extremo a extremo. Persisten los flujos locales heredados. |
 | Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Parcial: metadatos, imagen social y aviso implementados; Blueprint Render listo pero no desplegado. Confirmación de correo y redirect URLs requieren configuración/verificación en Supabase. |
 | Pruebas con cinco usuarios fuera del curso | Pendiente: [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md) contiene tres tareas, consentimiento y plantillas vacías; no hay participantes, respuestas ni resultados. Los anexos originales no están disponibles para cotejo. |
-| Cupón, embudo y analítica externa | Parcial: `ref=tiktok`, BIENVENIDA10 y `data-cupon` existentes/integrados; GA4 está implementado de forma opcional, pero no configurado ni verificado con un ID real. Los nombres exactos del anexo no se pueden certificar sin la rúbrica fuente. |
+| Cupón, tabla de embudo y analítica externa | Parcial: `ref=tiktok` y `ref=prueba` ofrecen BIENVENIDA10; pruebas locales cubren la atribución y el elemento público. La migración 005 está aplicada y su RLS/triggers fueron verificados. GA4 depende de un ID real y consentimiento; los nombres exactos del anexo requieren la rúbrica fuente. |
 | Operación offline con IndexedDB, sync y conflictos | Parcial: migración localStorage→IndexedDB comprobada en preview aislado y no hubo alertas de IndexedDB en la recarga autenticada. Se confirmó una sincronización real de diseño sintético; la prueba concurrente quedó pendiente por `upstream request timeout`. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript e integración compilados localmente; flujo remoto, persistencia, idempotencia SQL y rechazo reportados. Replay HTTP, URL pública y CORS Render pendientes; contrato oficial en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |
@@ -200,6 +200,6 @@ El flujo de producto que se desea medir es:
 ### Referencias heredadas
 
 - Contrato de datos, vistas y matriz original de Hito 2: [`hito2_hoja.md`](./hito2_hoja.md).
-- Esquema base del Hito 3: [`hito3/esquema.sql`](./hito3/esquema.sql), derivado del esquema Hito 2. 001–004 se reportaron ejecutadas manualmente; no volver a ejecutarlas.
+- Esquema base del Hito 3: [`hito3/esquema.sql`](./hito3/esquema.sql), derivado del esquema Hito 2. 001–004 se reportaron ejecutadas manualmente; no volver a ejecutarlas. La nueva migración 005 está en [`hito3/migraciones/005_analitica_conversion_cupon.sql`](./hito3/migraciones/005_analitica_conversion_cupon.sql).
 - Decisiones anteriores y nuevas: [`decisiones.md`](./decisiones.md).
 - Evidencia histórica S13, sin alteraciones: [`S13/`](./S13/).
