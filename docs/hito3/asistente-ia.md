@@ -9,13 +9,14 @@ Formulario Svelte
   └─ cliente autenticado Supabase JS
       └─ Edge Function `asistente` (JWT + perfil cliente)
           ├─ consulta de solo lectura a `estilos_base`
-          └─ Gemini Interactions API (`gemini-4-hydrogen`, `store: false`)
+          └─ Gemini Interactions API (`gemini-3.6-flash`, `store: false`)
 ```
 
 - El navegador invoca la Edge Function usando la sesión de Supabase. La función vuelve a validar el token con Auth, exige un perfil cliente único mediante `hito3_obtener_mi_cliente()` y rechaza usuarios que también tengan perfil de barbería mediante `hito3_obtener_mi_barberia()`.
 - La función consulta los nombres actuales de `estilos_base` con la clave pública; no emplea `service_role`.
 - La entrada multimedia se envía inline a Gemini; no se usa Files API ni se guarda el archivo en Storage, tablas o una cola local.
 - La función construye un esquema de respuesta con opciones enumeradas desde el catálogo real y listas cerradas equivalentes a `src/lib/diseños.ts`. Rechaza campos extra, valores inventados y respuestas mal formadas.
+- La respuesta REST de Interactions se acepta solo con `status: "completed"` y se extrae de los bloques de texto en `steps[].content[]` de tipo `model_output`. `output_text` es una comodidad del SDK y no se asume en la respuesta REST.
 - La Edge Function no inserta ni actualiza diseños, no llama RPC de escritura y no sincroniza la propuesta.
 - La aplicación presenta la propuesta para revisión. **Aplicar a los campos** solo la copia a controles editables; **Descartar** no modifica el formulario. La aceptación no activa el guardado automático del borrador asistido. Para persistir hay que usar los controles de guardado existentes.
 - Con un error de red, de configuración o del proveedor se muestra un aviso y se conserva la edición manual.
@@ -39,7 +40,9 @@ Al generar una propuesta, el texto escrito o el archivo elegido se envía desde 
 `store: false` solicita una interacción sin almacenamiento conversacional para reutilizar estado; **no garantiza por sí solo ausencia de procesamiento, registro transitorio o retención operacional por parte del proveedor**. Según los términos oficiales de Gemini API consultados para esta implementación, el nivel gratuito puede usar las entradas y respuestas para mejorar productos y permitir revisión humana; en el nivel de pago las entradas/respuestas no se usan para mejorar productos, pero pueden registrarse transitoriamente para seguridad y cumplimiento. Las condiciones aplicables pueden cambiar:
 
 - [Términos adicionales de Gemini API](https://aistudio.google.com/docs/terms)
-- [Modelo Gemini 4 Hydrogen](https://aistudio.google.com/docs/models/gemini-4-hydrogen)
+- [Modelo Gemini 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.6-flash)
+- [Interactions API](https://aistudio.google.com/docs/interactions-overview)
+- [GenerateContent API](https://aistudio.google.com/api-reference/generate-content)
 - [Audio inline](https://aistudio.google.com/docs/audio#inline-audio)
 - [Imagen inline](https://aistudio.google.com/docs/image-understanding#inline-image)
 - [Salida estructurada](https://aistudio.google.com/docs/structured-output)
@@ -67,7 +70,9 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 5. Si el proyecto requiere habilitar la función por Dashboard, confirmar que su despliegue conserva `verify_jwt` y la configuración de orígenes. No es necesario ejecutar SQL ni cambiar migraciones/RLS.
 6. Desde la aplicación, con una cuenta cliente autorizada y conexión, probar texto, fotografía y audio. La ausencia de una API key/despliegue produce un error comprensible y no bloquea el formulario manual.
 
-No se ejecutó el despliegue desde esta sesión: Supabase CLI y `GEMINI_API_KEY` no están configurados aquí.
+Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
+
+La función `asistente` se desplegó con `verify_jwt = true`. Se verificó CORS (`OPTIONS` HTTP 204 para `http://127.0.0.1:4173`) y rechazo sin sesión (POST HTTP 401). Los nombres de los secretos requeridos existen en Supabase, pero sus valores no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. En la prueba autenticada posterior, el texto `corte cr7` produjo una propuesta y se mostraron las acciones **Aplicar a los campos** y **Descartar**. Las pruebas reales de fotografía y audio siguen pendientes. El código de diagnóstico no registra prompts, archivos, mensajes brutos del proveedor ni claves.
 
 ## Pruebas automatizadas
 
@@ -90,7 +95,11 @@ Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen
 - `store: false`, respuesta estructurada y ausencia de endpoints de escritura/almacenamiento de archivos.
 - Aplicación de propuesta sobre una copia de características, preservando cliente, nombre y campos existentes que la IA no propuso.
 
-La automatización no comprueba disponibilidad real del modelo, facturación, retención aplicada al proyecto, despliegue, CORS remoto ni comportamiento visual con tecnología asistiva. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado. Estas comprobaciones quedan pendientes de la configuración manual y pruebas en el navegador.
+La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Despliegue, CORS remoto, autenticación obligatoria y una propuesta real autenticada de texto se verificaron; imagen y audio reales siguen pendientes. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
+
+## Verificación de migración offline
+
+Se abrió el build de preview en `http://127.0.0.1:4175` y se cargó un único diseño sintético en el `localStorage` de ese origen aislado. Tras recargar, el diseño seguía en `localStorage`, se encontró una copia idéntica en IndexedDB (`corte-ideal-offline`, almacén `disenos`, ámbito `dispositivo`) y no apareció el aviso de fallo de migración. Con la página bajo modo offline del navegador, la aplicación se recargó desde el Service Worker y el diseño siguió visible; las peticiones remotas fallaron como se esperaba mientras no había conexión. Después se eliminó únicamente ese registro sintético de prueba y su clave local. Esta comprobación valida la copia local y la carga del shell con caché; no valida sincronización offline con Supabase ni conflictos remotos.
 
 ## Evidencias a recopilar después del despliegue
 

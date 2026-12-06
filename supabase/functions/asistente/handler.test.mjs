@@ -52,7 +52,14 @@ function crearFetchMock(salidaGemini = propuestaValida, capturar = () => {}) {
       const cuerpo = JSON.parse(init.body);
       capturar(cuerpo);
       return Response.json({
-        output_text: typeof salidaGemini === 'string' ? salidaGemini : JSON.stringify(salidaGemini),
+        status: 'completed',
+        steps: [{
+          type: 'model_output',
+          content: [{
+            type: 'text',
+            text: typeof salidaGemini === 'string' ? salidaGemini : JSON.stringify(salidaGemini),
+          }],
+        }],
       });
     }
     throw new Error(`Llamada no esperada: ${url.pathname}`);
@@ -129,7 +136,7 @@ test('genera propuesta desde texto usando Gemini estructurado y no ejecuta escri
 
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).propuesta, propuestaValida);
-  assert.equal(solicitudGemini.model, 'gemini-4-hydrogen');
+  assert.equal(solicitudGemini.model, 'gemini-3.6-flash');
   assert.equal(solicitudGemini.store, false);
   assert.equal(solicitudGemini.response_format.mime_type, 'application/json');
   assert.equal(solicitudGemini.input[0].text.includes('Quiero un fade bajo ondulado.'), true);
@@ -253,6 +260,83 @@ test('bloquea respuestas mal formadas o con opciones no permitidas de Gemini', a
   const otroHandler = createAsistenteHandler({ ...config, fetchImpl: otroMock.fetchImpl });
   const otraRespuesta = await otroHandler(crearRequest({ modalidad: 'texto', texto: 'Un corte corto.' }));
   assert.equal(otraRespuesta.status, 502);
+});
+
+test('rechaza interacciones incompletas aunque tengan contenido de texto', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const fetchConInteraccionIncompleta = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      return Response.json({
+        status: 'incomplete',
+        steps: [{
+          type: 'model_output',
+          content: [{ type: 'text', text: JSON.stringify(propuestaValida) }],
+        }],
+      });
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConInteraccionIncompleta,
+  });
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 502);
+});
+
+test('registra errores upstream sin guardar ni mostrar el prompt, mensaje o clave', async () => {
+  const prompt = 'PROMPT_PRIVADO_DE_PRUEBA';
+  const mensajeUpstream = 'MENSAJE_PRIVADO_DE_PRUEBA';
+  const { fetchImpl } = crearFetchMock();
+  const fetchConErrorGemini = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      return Response.json({
+        error: {
+          code: '429',
+          message: `RESOURCE_EXHAUSTED: ${mensajeUpstream}`,
+          details: [{
+            fieldViolations: [{
+              field: 'interaction.generation_config.max_output_tokens',
+              description: prompt,
+            }],
+          }],
+        },
+      }, { status: 429 });
+    }
+    return fetchImpl(input, init);
+  };
+  const errores = [];
+  const consoleErrorOriginal = console.error;
+  console.error = (...args) => errores.push(args);
+
+  let response;
+  try {
+    const handler = createAsistenteHandler({ ...config, fetchImpl: fetchConErrorGemini });
+    response = await handler(crearRequest({ modalidad: 'texto', texto: prompt }));
+  } finally {
+    console.error = consoleErrorOriginal;
+  }
+
+  assert.equal(response.status, 502);
+  assert.deepEqual(errores, [[
+    'asistente_gemini_http_error',
+    {
+      httpStatus: 429,
+      upstreamCode: 'HTTP_429',
+      messageCategory: 'quota',
+      topLevelKeys: ['error'],
+      errorKeys: ['code', 'details', 'message'],
+      fieldPaths: ['interaction.generation_config.max_output_tokens'],
+    },
+  ]]);
+  const eventos = JSON.stringify(errores);
+  assert.equal(eventos.includes(prompt), false);
+  assert.equal(eventos.includes(mensajeUpstream), false);
+  assert.equal(eventos.includes(config.geminiApiKey), false);
 });
 
 test('rechaza formato, firma y longitud no válidos antes de llamar a Gemini', async () => {
