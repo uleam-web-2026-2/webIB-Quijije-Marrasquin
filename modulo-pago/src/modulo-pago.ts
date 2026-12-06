@@ -400,7 +400,7 @@ class ModuloPago extends LitElement {
         <h2>Pago de prueba</h2>
         <p class="aviso">No se aceptan tarjetas reales. Esta simulación no procesa dinero.</p>
 
-        <div class="resumen" aria-label="Resumen del pago simulado">
+        <div class="resumen" role="group" aria-label="Resumen del pago simulado">
           <p>Pedido: <strong>${this.pedido || 'No disponible'}</strong></p>
           <p>Monto original: ${this.formatCurrency(this.montoOriginalCentavos)}</p>
           <p>
