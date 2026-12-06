@@ -56,7 +56,7 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 1. En Google AI Studio crea una clave para un proyecto autorizado y revisa el nivel de servicio, cuota y términos. **No compartas la clave en el chat, no la pongas en `.env.local`, `VITE_*`, el frontend ni el repositorio.**
 2. En Supabase Dashboard abre **Project Settings → Edge Functions → Secrets** y añade:
    - `GEMINI_API_KEY`: la clave creada en Google.
-   - `ASISTENTE_ALLOWED_ORIGINS`: orígenes exactos separados por coma. Para preview local: `http://127.0.0.1:4173`; para desarrollo Vite: `http://localhost:5173` o `http://127.0.0.1:5173`. Añade el origen HTTPS exacto de producción cuando exista. No uses `*`.
+   - `ASISTENTE_ALLOWED_ORIGINS`: orígenes exactos separados por coma. En producción incluye `https://corte-ideal.onrender.com`; se conservaron `http://127.0.0.1:4173`, `http://localhost:4173`, `http://127.0.0.1:5173` y `http://localhost:5173`. No uses `*`.
 3. La plataforma proporciona `SUPABASE_URL` y una clave pública (`SUPABASE_ANON_KEY` o `SUPABASE_PUBLISHABLE_KEY`) a la función. No configurar ni usar `SUPABASE_SERVICE_ROLE_KEY` para este flujo.
 4. Instala/usa Supabase CLI en una terminal local autenticada y enlaza el proyecto con el Project Ref de Dashboard:
 
@@ -72,7 +72,7 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 
 Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
 
-La función `asistente` se desplegó con `verify_jwt = true`. Se verificó CORS (`OPTIONS` HTTP 204 para `http://127.0.0.1:4173`) y rechazo sin sesión (POST HTTP 401). Los nombres de los secretos requeridos existen en Supabase, pero sus valores no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó.
+La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La prueba Gemini autenticada desde el dominio público queda pendiente: la app de Render tiene una `VITE_SUPABASE_PUBLISHABLE_KEY` inválida y no logra autenticar ni consultar los catálogos.
 
 ### Pruebas reales en navegador (6 de diciembre de 2026)
 
