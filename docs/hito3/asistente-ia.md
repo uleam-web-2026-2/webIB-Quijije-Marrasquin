@@ -109,4 +109,4 @@ Se abrió el build de preview en `http://127.0.0.1:4175` y se cargó un único d
 4. `asistente-aplicar-y-guardar.png`: propuesta aplicada, cambios manuales y guardado explícito.
 5. `asistente-fallo-y-modo-manual.png`: función temporalmente indisponible y formulario manual disponible.
 
-No hay capturas del asistente confirmadas todavía. No fotografiar tokens, credenciales, rostro/datos personales no autorizados ni contenido real de usuarios.
+`capturas/acceso-cliente-listo.png` documenta que la página local quedó en el formulario de inicio de sesión para el cliente; no evidencia una prueba del asistente. Las capturas de propuestas de texto, fotografía, audio, aplicación/guardado y modo manual siguen pendientes. No fotografiar tokens, credenciales, rostro/datos personales no autorizados ni contenido real de usuarios.
