@@ -101,13 +101,24 @@
   }
 
   async function convertirBase64(file: File): Promise<string> {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binario = '';
-    const tamanoBloque = 0x8000;
-    for (let inicio = 0; inicio < bytes.length; inicio += tamanoBloque) {
-      binario += String.fromCharCode(...bytes.subarray(inicio, inicio + tamanoBloque));
-    }
-    return btoa(binario);
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') {
+          reject(new Error('No se pudo leer el archivo seleccionado.'));
+          return;
+        }
+        const separador = reader.result.indexOf(',');
+        if (separador < 0) {
+          reject(new Error('No se pudo codificar el archivo seleccionado.'));
+          return;
+        }
+        resolve(reader.result.slice(separador + 1));
+      };
+      reader.onerror = () => reject(reader.error ?? new Error('No se pudo leer el archivo seleccionado.'));
+      reader.onabort = () => reject(new Error('Se interrumpió la lectura del archivo seleccionado.'));
+      reader.readAsDataURL(file);
+    });
   }
 
   async function generarPropuesta(): Promise<void> {

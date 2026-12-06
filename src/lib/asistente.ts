@@ -14,6 +14,7 @@ export async function solicitarPropuestaAsistente(
 ): Promise<unknown> {
   const { data, error } = await supabase.functions.invoke<unknown>('asistente', {
     body: solicitud,
+    timeout: 140_000,
   });
   if (error) {
     throw new Error('El asistente no está disponible en este momento.');

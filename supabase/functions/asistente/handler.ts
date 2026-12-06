@@ -8,8 +8,8 @@ import {
 
 const maxRequestBytes = 12 * 1024 * 1024;
 const modeloGemini = 'gemini-3.6-flash';
-const geminiRequestTimeoutMs = 90_000;
-const geminiTotalTimeoutMs = 120_000;
+const geminiRequestTimeoutMs = 25_000;
+const geminiTotalTimeoutMs = 75_000;
 const geminiRetryDelaysMs = [1_000, 2_000];
 const geminiRetryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const origenesLocales = [
@@ -89,18 +89,27 @@ function resumirErrorGemini(valor: unknown): {
   const error = esObjeto(valor.error) ? valor.error : null;
   const codigo = error?.status;
   const codigoNumerico = error?.code;
-  const upstreamCode = typeof codigo === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(codigo)
+  const codigoNombre = (valor: unknown) =>
+    typeof valor === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(valor)
+      ? valor.toUpperCase()
+      : null;
+  const upstreamCode = (() => {
+    if (typeof codigo === 'string' && /^\d{3}$/.test(codigo)) return `HTTP_${codigo}`;
+    if (typeof codigoNumerico === 'string' && /^\d{3}$/.test(codigoNumerico)) {
+      return `HTTP_${codigoNumerico}`;
+    }
+    if (typeof codigoNumerico === 'number' && Number.isInteger(codigoNumerico)) {
+      return `HTTP_${codigoNumerico}`;
+    }
+    return codigoNombre(codigo) ?? codigoNombre(codigoNumerico) ?? 'unknown';
+  })();
+  const codigoCategoria = typeof codigo === 'string'
     ? codigo
-    : typeof codigo === 'string' && /^\d{3}$/.test(codigo)
-    ? `HTTP_${codigo}`
-    : typeof codigoNumerico === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(codigoNumerico)
+    : typeof codigoNumerico === 'string'
     ? codigoNumerico
-    : typeof codigoNumerico === 'string' && /^\d{3}$/.test(codigoNumerico)
-    ? `HTTP_${codigoNumerico}`
-    : typeof codigoNumerico === 'number' && Number.isInteger(codigoNumerico)
-    ? `HTTP_${codigoNumerico}`
-    : 'unknown';
-  const mensaje = typeof error?.message === 'string' ? error.message.toLowerCase() : '';
+    : '';
+  const mensaje = `${typeof error?.message === 'string' ? error.message : ''} ${codigoCategoria}`
+    .toLowerCase();
   const messageCategory = /api.?key|credential|authentication/.test(mensaje)
     ? 'credentials'
     : /quota|rate.?limit|resource.?exhausted|limit exceeded/.test(mensaje)
@@ -499,7 +508,8 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
           httpStatus: gemini.response.status,
           ...resumirErrorGemini(gemini.data),
         });
-        throw new ErrorAsistente(502, 'Gemini no pudo generar una propuesta válida.');
+        const estado = geminiRetryableStatuses.has(gemini.response.status) ? 503 : 502;
+        throw new ErrorAsistente(estado, 'Gemini no pudo generar una propuesta válida.');
       }
       const textoGemini = extraerTextoGemini(gemini.data);
       if (textoGemini === null) {

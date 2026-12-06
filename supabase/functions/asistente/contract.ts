@@ -24,7 +24,6 @@ export interface EntradaAsistente {
   archivo?: {
     mimeType: string;
     dataBase64: string;
-    bytes: Uint8Array;
   };
 }
 
@@ -80,7 +79,11 @@ function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 }
 
-function decodificarBase64(valor: unknown, maxBase64: number): Uint8Array | null {
+function decodificarFirmaBase64(
+  valor: unknown,
+  maxBase64: number,
+  maxBytes: number,
+): Uint8Array | null {
   if (
     typeof valor !== 'string' ||
     valor.length === 0 ||
@@ -91,8 +94,12 @@ function decodificarBase64(valor: unknown, maxBase64: number): Uint8Array | null
     return null;
   }
 
+  const padding = valor.endsWith('==') ? 2 : valor.endsWith('=') ? 1 : 0;
+  const longitudDecodificada = (valor.length / 4) * 3 - padding;
+  if (longitudDecodificada <= 0 || longitudDecodificada > maxBytes) return null;
+
   try {
-    const binario = atob(valor);
+    const binario = atob(valor.slice(0, 16));
     return Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0));
   } catch {
     return null;
@@ -125,8 +132,8 @@ export function validarEntradaAsistente(valor: unknown): EntradaAsistente | null
   const maxBytes = valor.modalidad === 'fotografia' ? maxImagenBytes : maxAudioBytes;
   const maxBase64 = valor.modalidad === 'fotografia' ? maxBase64Imagen : maxBase64Audio;
   const validarFirma = firmas[valor.archivo.mimeType];
-  const bytes = decodificarBase64(valor.archivo.dataBase64, maxBase64);
-  if (!validarFirma || !bytes || bytes.length === 0 || bytes.length > maxBytes || !validarFirma(bytes)) {
+  const bytes = decodificarFirmaBase64(valor.archivo.dataBase64, maxBase64, maxBytes);
+  if (!validarFirma || !bytes || bytes.length === 0 || !validarFirma(bytes)) {
     return null;
   }
 
@@ -136,7 +143,6 @@ export function validarEntradaAsistente(valor: unknown): EntradaAsistente | null
     archivo: {
       mimeType: valor.archivo.mimeType === 'audio/mpeg' ? 'audio/mp3' : valor.archivo.mimeType,
       dataBase64: valor.archivo.dataBase64,
-      bytes,
     },
   };
 }

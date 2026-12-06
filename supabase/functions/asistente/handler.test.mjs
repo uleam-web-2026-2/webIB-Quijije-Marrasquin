@@ -181,6 +181,12 @@ test('envía fotografía inline validada sin cargarla a Files API ni persistirla
   assert.equal(solicitudGemini.input[1].type, 'image');
   assert.equal(solicitudGemini.input[1].mime_type, 'image/jpeg');
   assert.equal(solicitudGemini.store, false);
+  const entradaValidada = validarEntradaAsistente({
+    modalidad: 'fotografia',
+    texto: '',
+    archivo: { mimeType: 'image/jpeg', dataBase64: Buffer.from(bytes).toString('base64') },
+  });
+  assert.equal(entradaValidada && Object.hasOwn(entradaValidada.archivo, 'bytes'), false);
   assert.equal(llamadas.some(({ url }) => url.pathname.includes('/files')), false);
 });
 
@@ -321,7 +327,7 @@ test('registra errores upstream sin guardar ni mostrar el prompt, mensaje o clav
     console.error = consoleErrorOriginal;
   }
 
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   assert.deepEqual(errores, [[
     'asistente_gemini_http_error',
     {
@@ -337,6 +343,48 @@ test('registra errores upstream sin guardar ni mostrar el prompt, mensaje o clav
   assert.equal(eventos.includes(prompt), false);
   assert.equal(eventos.includes(mensajeUpstream), false);
   assert.equal(eventos.includes(config.geminiApiKey), false);
+});
+
+test('clasifica el HTTP 503 del proveedor sin registrar su mensaje bruto', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const errores = [];
+  const consoleErrorOriginal = console.error;
+  console.error = (...args) => errores.push(args);
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchConServicioNoDisponible = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      return Response.json({
+        error: { code: 'service_unavailable', message: 'Service temporarily unavailable.' },
+      }, { status: 503 });
+    }
+    return fetchImpl(input, init);
+  };
+
+  let response;
+  try {
+    const handler = createAsistenteHandler({
+      ...config,
+      fetchImpl: fetchConServicioNoDisponible,
+      nowImpl: () => ahora,
+      sleepImpl: async (milliseconds) => {
+        ahora += milliseconds;
+      },
+    });
+    response = await handler(crearRequest({
+      modalidad: 'texto',
+      texto: 'Quiero un corte clásico corto.',
+    }));
+  } finally {
+    console.error = consoleErrorOriginal;
+  }
+
+  assert.equal(response.status, 503);
+  assert.equal(intentosGemini, 3);
+  assert.equal(errores[0][1].upstreamCode, 'SERVICE_UNAVAILABLE');
+  assert.equal(errores[0][1].messageCategory, 'provider_unavailable');
+  assert.equal(JSON.stringify(errores).includes('Service temporarily unavailable.'), false);
 });
 
 test('recupera una respuesta válida tras dos errores HTTP 503 con espera progresiva', async () => {
@@ -494,7 +542,7 @@ test('no excede tres intentos ni espera un Retry-After que supera el presupuesto
     texto: 'Quiero un corte clásico corto.',
   }));
 
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   assert.equal(intentosGemini, 3);
   assert.deepEqual(esperas, [1_000, 2_000]);
 
@@ -520,7 +568,36 @@ test('no excede tres intentos ni espera un Retry-After que supera el presupuesto
     texto: 'Quiero un corte clásico corto.',
   }));
 
-  assert.equal(respuestaConRetryAfterLargo.status, 502);
+  assert.equal(respuestaConRetryAfterLargo.status, 503);
+  assert.equal(intentosGemini, 1);
+});
+
+test('cierra el presupuesto de reintentos antes del límite de ejecución de Supabase', async () => {
+  const { fetchImpl } = crearFetchMock();
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchLento = async (input, init = {}) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      assert.equal(init.signal instanceof AbortSignal, true);
+      ahora += 74_000;
+      return Response.json({ error: { code: 503, message: 'UNAVAILABLE' } }, { status: 503 });
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchLento,
+    nowImpl: () => ahora,
+    sleepImpl: async () => assert.fail('No debe iniciar otro intento sin presupuesto suficiente.'),
+  });
+
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 503);
   assert.equal(intentosGemini, 1);
 });
 

@@ -70,7 +70,7 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 5. Si el proyecto requiere habilitar la función por Dashboard, confirmar que su despliegue conserva `verify_jwt` y la configuración de orígenes. No es necesario ejecutar SQL ni cambiar migraciones/RLS.
 6. Desde la aplicación, con una cuenta cliente autorizada y conexión, probar texto, fotografía y audio. La ausencia de una API key/despliegue produce un error comprensible y no bloquea el formulario manual.
 
-Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
+Google documenta `gemini-3.6-flash` como modelo estable con entradas de texto, imagen, video, audio y PDF. El nivel gratuito está disponible, pero las cuotas efectivas dependen del proyecto y se consultan en AI Studio. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
 
 La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La clave pública de Supabase en el bundle ya coincide con la configuración local y los catálogos públicos cargan. En la primera comprobación posterior al despliegue no había una sesión autorizada; la verificación autenticada posterior se registra abajo.
 
@@ -86,6 +86,41 @@ Con una sesión cliente autenticada y contenido sintético se verificó:
 La aplicación de propuestas de imagen/audio no se probó porque se revisaron y descartaron. No se usaron imágenes ni voces de personas reales. Las capturas muestran solo la región del asistente o la fila sintética guardada; no incluyen la cuenta ni datos de pago. La cuota y el tratamiento del proveedor no se verifican con estas pruebas.
 
 El código de diagnóstico no registra prompts, archivos, mensajes brutos del proveedor ni claves. La prueba anterior del texto `corte cr7` también produjo una propuesta; no se modificaron el modelo, la API key ni la integración durante estas comprobaciones.
+
+### Diagnóstico y mitigación de estabilidad (6 de diciembre de 2026)
+
+La documentación oficial vigente consultada indica:
+
+- Gemini Interactions define `503 service_unavailable` como servicio temporalmente sobrecargado o no disponible y recomienda reintentar con espera exponencial. Los errores `400` y `401` corresponden a solicitudes inválidas o autenticación y no deben reintentarse.
+- Las cuotas de Gemini se aplican por proyecto y dependen del modelo, el nivel y el estado de la cuenta; las cifras activas se consultan en AI Studio y no están garantizadas. Por eso no se asume una cuota fija para ejecutar pruebas consecutivas.
+- `gemini-3.6-flash` sigue siendo un modelo estable para producción y admite entradas de texto, imagen, video, audio y PDF. `gemini-3.8-flash` también figura como estable y multimodal, pero su ficha no admite `thinking_level: minimal`, que es la configuración actual. No se cambió el modelo ni se añadió un respaldo no verificado.
+- Supabase documenta para Edge Functions un máximo de 256 MiB de memoria, 2 s de CPU y 150 s de duración de pared en Free (400 s en Pro); el timeout de inactividad de una solicitud es 150 s. HTTP 546 identifica `WORKER_RESOURCE_LIMIT`; los registros deberían indicar el recurso concreto.
+
+En el panel de Supabase observado durante esta revisión, la función estaba en Free y reportaba 12 invocaciones, 25 % de respuestas 5xx, duración media 16,892 s y máxima 92,912 s. Las métricas de la función mostraban CPU máxima de 69 ms y memoria media de 2 MiB; el panel del proyecto también advertía alto uso de CPU. Los eventos disponibles incluían HTTP 546 a las 15:04:49 y HTTP 502 a las 15:07:45 y 15:17:15; el registro sanitizado de proveedor mostraba Gemini HTTP 503. Según Supabase, el 546 es un límite de recurso, pero el registro consultable no atribuye ese evento a memoria, CPU o duración en particular. El máximo observado de 92,912 s está por debajo de los 150 s documentados y no demuestra por sí solo qué recurso disparó ese 546.
+
+La implementación anterior daba a Gemini hasta 120 s después de cuatro consultas/validaciones de Supabase, cada una con timeout de 10 s: el peor caso podía sumar 160 s antes de procesamiento final y superar el límite Free. Además, el handler traducía cualquier HTTP no exitoso de Gemini, incluido 503, a 502, ocultando que el origen era el proveedor.
+
+La mitigación implementada localmente mantiene Gemini 3.6 Flash y la API key exclusivamente en Supabase:
+
+- Gemini dispone ahora de hasta 25 s por intento y 75 s en total, con un máximo de dos reintentos adicionales, esperas progresivas de 1 y 2 s y respeto de `Retry-After` solo si cabe en el presupuesto. Errores transitorios agotados se devuelven como HTTP 503; errores permanentes no se reintentan.
+- Las consultas de validación pueden consumir hasta 40 s en conjunto y Gemini hasta 75 s: 115 s para las llamadas remotas explícitamente limitadas. El timeout cliente de 140 s deja margen para el procesamiento del cuerpo y la respuesta, y permanece por debajo del límite de 150 s de Supabase Free; un cliente lento o una saturación externa todavía pueden agotar ese margen.
+- El navegador codifica multimedia con `FileReader` en vez de mantener simultáneamente copias `ArrayBuffer`, cadena binaria y Base64. La Edge Function valida la longitud Base64 completa y decodifica solo el prefijo necesario para verificar la firma del archivo; Gemini recibe los mismos bytes originales, sin recomprimir ni reducir calidad.
+- Los errores del proveedor siguen registrándose sin mensajes brutos ni datos del usuario; los códigos seguros en formato `snake_case` ahora se normalizan para reconocer categorías como `SERVICE_UNAVAILABLE`.
+
+Esto reduce el riesgo de que los reintentos consuman el límite de duración, pero no puede garantizar disponibilidad de Gemini ni eliminar la carga alta de CPU advertida por Supabase. Si vuelve a aparecer un 546, hay que consultar el `sb-error-code` y el registro runtime correlacionado para identificar el recurso exacto. Los límites activos de Gemini también deben verificarse en AI Studio antes de una campaña de solicitudes; la documentación pública no fija una cifra por proyecto ni garantiza capacidad.
+
+Fuentes oficiales consultadas:
+
+- [Errores de Gemini Interactions](https://aistudio.google.com/docs/api-errors)
+- [Estrategia de reintentos de Gemini](https://aistudio.google.com/docs/troubleshooting#retry-strategy)
+- [Cuotas y límites por proyecto de Gemini](https://aistudio.google.com/docs/rate-limits)
+- [Modelo Gemini 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.6-flash)
+- [Modelo Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash)
+- [Límites de Supabase Edge Functions](https://supabase.com/docs/guides/functions/limits)
+- [Códigos HTTP de Supabase Edge Functions](https://supabase.com/docs/guides/functions/status-codes)
+- [Códigos de error de Supabase Edge Functions](https://supabase.com/docs/guides/functions/error-codes)
+
+La publicación de esta mitigación está bloqueada por la confirmación de mutación hospedada que exige la CLI de Supabase. El intento de despliegue no cambió el proyecto; no se desplegó la función ni se publicó el frontend. Por tanto, las pruebas de producción y las capturas posteriores a esta corrección siguen pendientes y la versión productiva conserva el comportamiento anterior. Se requiere autorización explícita para reintentar el despliegue; no se ejecutó `--yes` ni se intentó eludir el control.
 
 ### Verificación de producción en esta revisión
 
@@ -118,7 +153,7 @@ npm run build
 git diff --check
 ```
 
-Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen una clave real. Cubren:
+Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen una clave real. En esta revisión pasaron 19/19: cubren 503 y 429 transitorios, espera progresiva y `Retry-After`, límite de intentos/presupuesto, rechazo sin reintentos de errores permanentes, clasificación sanitizada de errores y entradas de texto/imagen/audio.
 
 - Opciones del servidor sincronizadas con las listas reales del formulario.
 - Texto, imagen y audio inline; firma/tipo/tamaño y rechazo de archivos inválidos.
