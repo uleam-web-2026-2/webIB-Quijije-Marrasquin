@@ -79,6 +79,7 @@ export async function cargarModuloPago(): Promise<void> {
 export interface PagoCompletadoDetail {
   pedido: string;
   monto: number;
+  moneda: 'USD';
   cupon: string | null;
   referencia: string;
 }

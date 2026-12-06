@@ -10,6 +10,7 @@ Desde esta carpeta:
 npm ci
 npm run check
 npm run build
+npm test
 npm run dev
 ```
 
@@ -21,13 +22,14 @@ Tarjetas exclusivamente ficticias:
 - `4000 0000 0000 0002`: rechazo de la simulación.
 - Cualquier otro número se rechaza; no introduzcas tarjetas reales.
 
-El número, vencimiento y código permanecen en memoria durante la demostración, se limpian al finalizar y nunca se incluyen en eventos, logs, IndexedDB, localStorage ni Supabase. Los eventos del navegador no son evidencia de cobro.
+El número, vencimiento y código se usan solo durante la simulación en memoria, se limpian antes de cualquier espera de conexión y nunca se incluyen en eventos, logs, IndexedDB, localStorage ni Supabase. Los eventos del navegador no son evidencia de cobro.
 
 ## Contrato público
 
 Elemento: `<modulo-pago monto="25" pedido="ID-ENVIO" cupon="BIENVENIDA10">`.
+El atributo booleano opcional `elegible` permite rechazar pedidos no elegibles.
 
-`pago-completado` emite `{ pedido, monto, cupon, referencia }`; `monto` es el total después del descuento, `cupon` es el código aplicado o `null`, y `referencia` es un UUID de simulación. `pago-rechazado` emite `{ pedido, motivo }`. Ambos son `CustomEvent` con `bubbles: true` y `composed: true`. Ningún evento contiene datos de tarjeta.
+`pago-completado` emite `{ pedido, monto, moneda, cupon, referencia }`; `monto` es el total después del descuento, `moneda` es `USD`, `cupon` es el código aplicado o `null`, y `referencia` es un UUID único de simulación compatible con la confirmación idempotente. `pago-rechazado` emite `{ pedido, motivo }`. Ambos son `CustomEvent` con `bubbles: true` y `composed: true`. Ningún evento contiene datos de tarjeta.
 
 El cupón `BIENVENIDA10` descuenta 10 % con redondeo a centavos. Un cupón inválido no aplica descuento. Lit valida el formulario y simula 1500 ms de procesamiento. El servidor de Corte Ideal vuelve a comprobar elegibilidad, precio y cupón antes de actualizar el estado.
 

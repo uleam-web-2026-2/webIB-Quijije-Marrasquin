@@ -4,9 +4,9 @@
 
 `modulo-pago/` es un proyecto TypeScript/Lit independiente. `npm run build` en esa carpeta produce una demo ficticia en `dist/index.html` y el módulo ES `dist/modulo-pago.js`. La aplicación principal (`src/moduloPago.ts`) carga el módulo bajo demanda con `<script type="module">`, solo para un envío cliente `Aceptado`, con costo mayor que cero y pago `Pendiente`.
 
-El módulo acepta los atributos `monto`, `pedido` y `cupon`. `BIENVENIDA10` descuenta 10 % con redondeo a centavos; un código no reconocido no descuenta. La tarjeta ficticia `4242 4242 4242 4242` simula aprobación, `4000 0000 0000 0002` simula rechazo y cualquier otro número se rechaza. No se conectan pasarelas ni se procesan cobros.
+El módulo acepta los atributos `monto`, `pedido`, `cupon` y el indicador opcional `elegible`. `BIENVENIDA10` descuenta 10 % con redondeo a centavos; un código no reconocido no descuenta. La tarjeta ficticia `4242 4242 4242 4242` simula aprobación, `4000 0000 0000 0002` simula rechazo y cualquier otro número se rechaza. No se conectan pasarelas ni se procesan cobros.
 
-El formulario valida longitud del número, vencimiento y código, pero no conserva esos datos después de la simulación; no los envía a Supabase ni los incluye en los eventos. Las referencias UUID generadas son identificadores de simulación, no referencias de cobros. El contrato de `pago-completado` y `pago-rechazado` está descrito en `docs/hito3_hoja.md` §5.
+El formulario valida longitud del número, vencimiento y código. Los campos se limpian antes de cualquier espera de conexión o procesamiento; los datos de tarjetas ficticias nunca se envían a Supabase ni se incluyen en eventos. `pago-completado` emite `{ pedido, monto, moneda: 'USD', cupon, referencia }`; la referencia UUID es única para la simulación y necesaria para la solicitud idempotente. El contrato de ambos eventos está descrito en `docs/hito3_hoja.md` §5.
 
 En la aplicación principal, el formulario solo se presenta con estado de conexión disponible y el módulo solicita una validación de sesión a Supabase antes de simular; la RPC vuelve a validar la sesión al confirmar. `navigator.onLine` es una señal adicional, no la prueba final de conectividad. Si falla el chequeo Auth o la RPC, no se marca el envío como `Pagado` y se conserva la referencia para poder reintentar idempotentemente.
 
@@ -32,24 +32,21 @@ No se ha configurado Render ni existe todavía una URL pública del módulo. Par
 6. La URL del recurso deberá terminar en `/modulo-pago.js`.
 7. En el entorno de build de la aplicación principal, configurar `VITE_MODULO_PAGO_URL` con la URL HTTPS real del recurso y volver a compilar.
 
-En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la integración con la aplicación compilada, configurar temporalmente `VITE_MODULO_PAGO_URL=http://127.0.0.1:4174/modulo-pago.js`; el servidor Vite del módulo permite CORS a los orígenes locales de desarrollo/preview. El Service Worker de la aplicación no guarda el módulo en Cache Storage.
+En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la integración con la aplicación compilada, configurar `VITE_MODULO_PAGO_URL=http://127.0.0.1:4174/modulo-pago.js`; el servidor Vite del módulo permite CORS a los orígenes locales de desarrollo/preview. `.env.local` está ignorado por Git y contiene esa URL solo para las pruebas locales de esta copia; sus valores de Supabase no deben compartirse. El Service Worker de la aplicación no guarda el módulo en Cache Storage.
 
 ## Verificación y límites
 
 | Comprobación | Estado |
 |---|---|
-| `npm run check` de la aplicación principal | Aprobado en esta implementación: sin errores ni advertencias. |
-| `npm run build` de la aplicación principal | Aprobado en esta implementación. |
-| `npm run build` independiente en `modulo-pago/` | Aprobado: TypeScript y build Vite completados; se generaron `dist/index.html` y `dist/modulo-pago.js`. |
-| Demo independiente en preview `4174` | Comprobada en navegador automatizado; la página y el archivo `modulo-pago.js` respondieron correctamente. |
-| Tarjeta ficticia aprobada y contrato del evento | Comprobado: `4242 4242 4242 4242` produjo `pago-completado` con `pedido`, monto final, cupón y referencia UUID; no apareció ningún dato de tarjeta en el evento. |
-| Tarjeta ficticia rechazada y contrato del evento | Comprobado: `4000 0000 0000 0002` produjo `pago-rechazado` con `pedido` y motivo `tarjeta_rechazada`; no apareció ningún dato de tarjeta en el evento. |
-| Cupón válido e inválido | Comprobado: `BIENVENIDA10` descontó $2.50 de $25.00 y calculó $22.50; un código no válido aplicó $0.00 de descuento y mantuvo $25.00. |
-| Carga ES module entre previews | Comprobado en navegador: el módulo en 4174 se cargó y registró desde una página en 4173 (CORS). Esto valida la carga entre orígenes, no la integración condicionada a un envío real. No se autenticó un cliente. |
-| Cupón de referido | Comprobado en preview: `?ref=tiktok` guardó `BIENVENIDA10` en el almacenamiento local del navegador. La clave temporal usada por la comprobación fue retirada después de la prueba. |
+| `npm run check` de la aplicación principal | Aprobado durante la integración: cero errores y cero advertencias. |
+| `npm run build` de la aplicación principal | Aprobado en esta integración; Vite generó el build de producción. |
+| `npm --prefix modulo-pago run check` y `run build` | Aprobados para la reconciliación; el build genera `dist/index.html` y `dist/modulo-pago.js`. |
+| `npm --prefix modulo-pago test` | Aprobado: verifica aprobación/rechazo, elegibilidad, conexión, moneda, contrato de eventos, dos referencias UUID distintas, cupón válido e inválido, total y limpieza antes del procesamiento. Los datos sensibles no aparecen en los eventos ni en `localStorage`. |
+| Previews locales `4173` y `4174` | Verificados por HTTP: ambas páginas y `modulo-pago.js` respondieron 200; el módulo permitió el origen `http://127.0.0.1:4173`. No se usaron cuentas Supabase ni se probó una confirmación remota. |
+| Referido `?ref=tiktok` | Implementado: conserva `BIENVENIDA10` localmente para pagos elegibles. La prueba automatizada del contrato no simula la navegación de referido. |
 | Persistencia en Supabase, autorización y repetición idempotente | Pendiente: ejecutar 003 y probar con una cuenta cliente autorizada. |
 | Visualización de `Pagado` en una cuenta barbería | Pendiente de pruebas con cuentas reales autorizadas. |
 | CORS y URL pública de Render | Pendiente de publicación y configuración del origen HTTPS real. |
 | Auditoría axe de la interfaz nueva | Pendiente de ejecutar la auditoría con navegador/auditoría configurada. |
 
-La migración 003 se parseó localmente con `pglast` (14 sentencias SQL, 3 bloques DO y el cuerpo PL/pgSQL de la RPC). Esto valida sintaxis parseable, pero no sustituye ejecutar la migración en PostgreSQL; no se ejecutó SQL remotamente ni contra una instancia local. No se crearon pedidos, usuarios ni participantes para estas pruebas.
+La migración 003 sigue pendiente y no se ejecutó en esta integración. Por ello, las pruebas aisladas no confirman ni representan un pago confirmado en Supabase. Los resultados de la RPC, la repetición idempotente remota y la visualización del pago en una cuenta barbería requieren aplicar 003 y usar cuentas autorizadas.
