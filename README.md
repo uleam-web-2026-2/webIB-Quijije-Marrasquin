@@ -11,33 +11,50 @@ Aplicación web para personalizar diseños de corte y compartirlos con barbería
 * Git configurado.
 * VS Code recomendado.
 
-## 🚀 Instrucciones para levantar el proyecto
-1. Clona este repositorio:
-   ```bash
-   git clone https://github.com/uleam-web-2026-2/webIB-Quijije-Marrasquin.git
-   cd webIB-Quijije-Marrasquin
-   ```
-2. Instala dependencias:
-   ```bash
-   npm install
-   ```
-3. Ejecuta la aplicación en desarrollo:
-   ```bash
-   npm run dev -- --host 0.0.0.0
-   ```
-4. Compila para producción:
-   ```bash
-   npm run build
-   ```
+## Instrucciones de desarrollo
+
+Instala por separado las dependencias de la aplicación y del microfrontend:
+
+```powershell
+npm ci
+npm --prefix modulo-pago ci
+```
+
+Configura en `.env.local` las variables `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY` y `VITE_MODULO_PAGO_URL`. No publiques sus
+valores. Para el preview local del módulo, `VITE_MODULO_PAGO_URL` debe apuntar a
+`http://127.0.0.1:4174/modulo-pago.js`.
+
+Comandos de validación:
+
+```powershell
+npm run check
+npm run build
+npm --prefix modulo-pago run check
+npm --prefix modulo-pago run build
+npm --prefix modulo-pago test
+```
+
+Para desarrollo interactivo, ejecuta `npm run dev`. Para probar los builds
+locales en los puertos de preview, inicia estos comandos en terminales
+separadas:
+
+```powershell
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+npm --prefix modulo-pago run preview
+```
+
+El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 
 ## 📄 Documentación del Hito 3
 - Contrato, vistas, matriz de roles y requisitos: [`docs/hito3_hoja.md`](docs/hito3_hoja.md).
-- Migración incremental propuesta: [`docs/hito3/migraciones/001_roles_diseno_envios.sql`](docs/hito3/migraciones/001_roles_diseno_envios.sql). No aplicar hasta revisar el preflight y el esquema remoto.
-- Las funciones remotas dependen de la migración; no se ha ejecutado SQL contra Supabase.
+- Estado, contrato y pruebas: [`docs/hito3/pago-simulado.md`](docs/hito3/pago-simulado.md) y [`docs/hito3/sincronizacion-offline.md`](docs/hito3/sincronizacion-offline.md).
 
 ## ☁️ Integración con Supabase
-* **Project URL** y **publishable key:** se configuran localmente mediante `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en `.env.local`; no publicar sus valores.
-* **Módulo de pago simulado:** configurar `VITE_MODULO_PAGO_URL` con la URL HTTPS del recurso independiente `modulo-pago.js` en el entorno de build. Para desarrollo/preview local puede usarse `http://127.0.0.1:4174/modulo-pago.js`. El módulo no procesa pagos reales.
+* **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
+* **Migraciones:** 001 y 002 se ejecutaron manualmente en Supabase según confirmación del responsable; no volver a ejecutarlas. La migración 003 está preparada, pero todavía no se ha ejecutado.
+* **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El resultado aprobado solo se registra mediante `hito3_confirmar_pago_simulado` después de aplicar 003; no se debe afirmar que un pago quedó confirmado en Supabase antes de ello.
+* **Publicación:** la URL pública del módulo y CORS de producción siguen pendientes. Configura `VITE_MODULO_PAGO_URL` con la URL HTTPS de `modulo-pago.js` en el build de producción.
 
 ## 🔎 Estado de validación
-Validar el proyecto con `npm run check` y `npm run build`. El flujo de pago simulado independiente, la cola offline IndexedDB y el asistente Gemini siguen pendientes.
+El contrato del microfrontend cuenta con pruebas automatizadas independientes. Las pruebas remotas del pago, sincronización offline y conflictos requieren migraciones desplegadas y cuentas autorizadas. El asistente Gemini sigue pendiente.

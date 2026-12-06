@@ -14,6 +14,7 @@ type MotivoRechazo =
 interface PagoCompletadoDetail {
   pedido: string;
   monto: number;
+  moneda: 'USD';
   cupon: string | null;
   referencia: string;
 }
@@ -28,6 +29,7 @@ class ModuloPago extends LitElement {
     monto: { type: Number, reflect: true },
     pedido: { type: String, reflect: true },
     cupon: { type: String, reflect: true },
+    elegible: { type: Boolean, reflect: true },
     _numeroTarjeta: { state: true },
     _vencimiento: { state: true },
     _codigoSeguridad: { state: true },
@@ -158,6 +160,7 @@ class ModuloPago extends LitElement {
   declare monto: number;
   declare pedido: string;
   declare cupon: string;
+  declare elegible: boolean;
   private _numeroTarjeta = '';
   private _vencimiento = '';
   private _codigoSeguridad = '';
@@ -171,6 +174,7 @@ class ModuloPago extends LitElement {
     this.monto = 0;
     this.pedido = '';
     this.cupon = '';
+    this.elegible = true;
   }
 
   private get cuponValido(): boolean {
@@ -277,13 +281,19 @@ class ModuloPago extends LitElement {
     this._numeroTarjeta = '';
     this._vencimiento = '';
     this._codigoSeguridad = '';
+    const numeroTarjeta = this.renderRoot.querySelector<HTMLInputElement>('#numero-tarjeta');
+    const vencimiento = this.renderRoot.querySelector<HTMLInputElement>('#vencimiento');
+    const codigoSeguridad = this.renderRoot.querySelector<HTMLInputElement>('#codigo-seguridad');
+    if (numeroTarjeta) numeroTarjeta.value = '';
+    if (vencimiento) vencimiento.value = '';
+    if (codigoSeguridad) codigoSeguridad.value = '';
   }
 
   private _submitPayment = async (evento: SubmitEvent): Promise<void> => {
     evento.preventDefault();
     if (this._estado === 'procesando') return;
 
-    if (!this.pedido.trim()) {
+    if (!this.elegible || !this.pedido.trim()) {
       this.emitirRechazo(
         'servicio_no_elegible',
         'El pedido no está disponible para el pago de prueba.',
@@ -309,6 +319,12 @@ class ModuloPago extends LitElement {
       return;
     }
 
+    const resultadoTarjeta = this._numeroTarjeta.replace(/\D/g, '') === tarjetaAprobada
+      ? 'aprobada'
+      : this._numeroTarjeta.replace(/\D/g, '') === tarjetaRechazada
+        ? 'rechazada'
+        : 'no_permitida';
+    this.limpiarDatosTarjeta();
     this._estado = 'procesando';
     this._mensaje = 'Validando conexión y sesión…';
     if (this.verificarConexion) {
@@ -327,15 +343,14 @@ class ModuloPago extends LitElement {
     this._mensaje = 'Procesando el pago simulado…';
     await new Promise<void>((resolve) => window.setTimeout(resolve, 1500));
 
-    const numero = this._numeroTarjeta.replace(/\D/g, '');
-    if (numero === tarjetaRechazada) {
+    if (resultadoTarjeta === 'rechazada') {
       this.emitirRechazo(
         'tarjeta_rechazada',
         'La tarjeta de prueba fue rechazada.',
       );
       return;
     }
-    if (numero !== tarjetaAprobada) {
+    if (resultadoTarjeta === 'no_permitida') {
       this.emitirRechazo(
         'tarjeta_no_permitida',
         'No se aceptan tarjetas reales. Usa solo las tarjetas ficticias indicadas.',
@@ -357,6 +372,7 @@ class ModuloPago extends LitElement {
     const detail: PagoCompletadoDetail = {
       pedido: this.pedido,
       monto: this.totalCentavos / 100,
+      moneda: 'USD',
       cupon: this.cuponValido ? cuponBienvenida : null,
       referencia,
     };

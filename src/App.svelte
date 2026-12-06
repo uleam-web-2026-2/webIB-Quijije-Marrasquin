@@ -1651,6 +1651,7 @@
       envio.estado_pago !== 'Pendiente' ||
       envio.costo_servicio === null ||
       envio.costo_servicio <= 0 ||
+      detalle.moneda !== 'USD' ||
       !Number.isFinite(detalle.monto) ||
       detalle.monto <= 0
     ) {

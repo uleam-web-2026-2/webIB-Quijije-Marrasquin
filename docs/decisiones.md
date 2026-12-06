@@ -71,7 +71,7 @@ La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la
 
 **Decisión:** construir el elemento web `modulo-pago` con Lit y TypeScript dentro de `modulo-pago/`, con dependencias, compilación y publicación independientes. La aplicación principal lo cargará como módulo ES. Los atributos y eventos oficiales, y la estructura de `detail`, se especifican en `docs/hito3_hoja.md` §5 y deben coincidir exactamente con el código posterior.
 
-**Estado:** módulo Lit/TypeScript, build independiente, demostración ficticia e integración dinámica implementados localmente. Dirección pública Render, CORS de producción, `VITE_MODULO_PAGO_URL` y confirmación de pago tras ejecutar 003 siguen pendientes. Las tarjetas de prueba solo se comparan dentro del simulador y nunca se emiten como detalle, registran ni almacenan.
+**Estado:** módulo Lit/TypeScript, build independiente, demostración ficticia e integración dinámica implementados localmente. El contrato automatizado verifica los eventos, la referencia UUID, el cupón, la elegibilidad, la comprobación de conexión y la limpieza de los campos ficticios. `.env.local` contiene la URL local del módulo y está excluido de Git; no se publican sus valores. La URL pública Render, CORS de producción, las pruebas remotas y la confirmación de pago tras ejecutar 003 siguen pendientes. Los datos de tarjeta ficticia se usan solo en memoria y se limpian antes de esperar conexión; nunca se emiten, registran ni almacenan.
 
 ### Asistente con Gemini
 

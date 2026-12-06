@@ -6,12 +6,12 @@
 
 | Recurso | Dirección/forma de acceso | Estado |
 |---|---|---|
-| Aplicación local | Ejecutar `npm run dev` en la raíz del proyecto; Vite muestra la dirección local en la terminal (en esta inspección: `http://localhost:5173/`). | Disponible para desarrollo local; no es una dirección pública. |
+| Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
 | Aplicación publicada | Dirección HTTPS, dominio y proceso de despliegue. | Pendiente; no hay una URL pública ni configuración de hosting documentada. |
 | Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El catálogo público de barberías respondió en la comprobación del preview. Según confirmación del responsable, 001/002 se ejecutaron manualmente; 003 está pendiente. No se imprimieron credenciales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Implementado en el cliente; 001/002 se reportaron aplicadas. Confirmación por correo, redirecciones permitidas, plantilla de Auth y pruebas con cuentas reales requieren configuración/validación manual. No se publican cuentas ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
-| Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado y compilado localmente; URL pública, CORS de producción y migración 003 pendientes. |
+| Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente. URL pública, CORS de producción y migración 003 pendientes. |
 | Asistente | Futuro endpoint de Supabase Edge Function que utilizará Gemini. | Pendiente; no existe función ni endpoint. |
 
 No usar una dirección local como URL de entrega. Antes de publicar, definir el dominio, configurar HTTPS, confirmar correo y preparar política de privacidad y metadatos Open Graph.
@@ -99,14 +99,14 @@ No volver a ejecutar 001 ni 002. Para un nuevo diagnóstico de solo lectura, `do
 
 ## 5. El contrato del módulo de pago
 
-Este es el **contrato oficial del Hito 3** y debe coincidir exactamente con el código que se implemente. La declaración histórica de S13 permanece sin cambios en [`Declaracion-Hito3.md`](./S13/Declaracion-Hito3.md) (ruta desde `docs/`: `S13/Declaracion-Hito3.md`); sus nombres/eventos anteriores no reemplazan este contrato.
+Este es el **contrato oficial del Hito 3** y coincide con la implementación integrada. La declaración histórica de S13 permanece sin cambios en [`Declaracion-Hito3.md`](./S13/Declaracion-Hito3.md) (ruta desde `docs/`: `S13/Declaracion-Hito3.md`); sus nombres/eventos anteriores no reemplazan este contrato.
 
 ### Elemento y carga
 
 - Elemento web: `<modulo-pago>`.
 - Framework: Lit con TypeScript.
 - Aplicación independiente en `modulo-pago/`, con su propio `package.json` y compilación.
-- La aplicación principal cargará el módulo dinámicamente mediante un `<script type="module">`.
+- La aplicación principal carga el módulo dinámicamente mediante un `<script type="module">`.
 - Dirección pública del módulo: pendiente; no se inventa una URL.
 - El proyecto Render independiente y `VITE_MODULO_PAGO_URL` deben configurarse antes de publicar la aplicación principal. El build local produce `modulo-pago.js` y una demo marcada como ficticia.
 
@@ -117,6 +117,7 @@ Este es el **contrato oficial del Hito 3** y debe coincidir exactamente con el c
 | `monto` | `number` | Costo del servicio, mayor que cero. |
 | `pedido` | `string` | Identificador del envío aceptado o servicio que se paga. |
 | `cupon` | `string` | Opcional; `BIENVENIDA10` descuenta 10 %. |
+| `elegible` | `boolean` | Opcional; permite rechazar el pedido. La aplicación principal solo monta el elemento para un envío elegible. |
 
 ### Eventos y `detail`
 
@@ -126,6 +127,7 @@ Los eventos serán `CustomEvent` con estos detalles públicos mínimos:
 interface PagoCompletadoDetail {
   pedido: string;
   monto: number; // Total de la simulación después del descuento, en USD.
+  moneda: 'USD';
   cupon: string | null;
   referencia: string; // UUID de simulación, no referencia de un cobro real.
 }
@@ -142,7 +144,8 @@ interface PagoRechazadoDetail {
 
 - `pago-completado`: se emite únicamente cuando la simulación aprueba el pago.
 - `pago-rechazado`: se emite cuando la tarjeta de prueba se rechaza o el pedido no cumple las condiciones.
-- No incluir números de tarjeta, vencimiento, código de seguridad ni datos equivalentes en eventos, mensajes de consola, analítica, logs o almacenamiento. Los datos ingresados para comparar con las tarjetas de prueba se mantienen solo en memoria durante la simulación.
+- No incluir números de tarjeta, vencimiento, código de seguridad ni datos equivalentes en eventos, mensajes de consola, analítica, logs o almacenamiento. Los datos se usan solo en memoria y los campos se limpian antes de esperar conexión o confirmar el resultado.
+- `npm --prefix modulo-pago test` ejecuta la verificación aislada del contrato, cálculo del cupón, referencias UUID, elegibilidad, validación de conexión y limpieza de campos. No confirma datos en Supabase.
 
 ### Reglas del flujo
 
