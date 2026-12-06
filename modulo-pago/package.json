@@ -1,18 +1,20 @@
 ﻿{
-  "name": "modulo-pago",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "lit": "^3.2.1"
-  },
-  "devDependencies": {
-    "typescript": "^5.7.2",
-    "vite": "^6.0.5"
-  }
+    "name":  "modulo-pago",
+    "private":  true,
+    "version":  "0.1.0",
+    "type":  "module",
+    "scripts":  {
+                    "dev":  "vite",
+                    "build":  "tsc --noEmit \u0026\u0026 vite build",
+                    "preview":  "vite preview",
+                    "test":  "node verify-contrato.mjs"
+                },
+    "dependencies":  {
+                         "lit":  "^3.2.1"
+                     },
+    "devDependencies":  {
+                            "happy-dom":  "^21.0.4",
+                            "typescript":  "^5.7.2",
+                            "vite":  "^6.0.5"
+                        }
 }
