@@ -48,6 +48,13 @@
   import { supabase } from './lib/supabase';
   import { sesionCorteIdeal } from './lib/sesion.svelte';
   import { CODIGO_CUPON_BIENVENIDA, obtenerCuponPromocional } from './cupon';
+  import {
+    crearParametrosEvento,
+    esIdGoogleAnalyticsValido,
+    guardarConsentimientoAnalitica,
+    obtenerConsentimientoAnalitica,
+    type EventoEmbudo,
+  } from './lib/analitica';
   import Inicio from './views/Inicio.svelte';
   import {
     actualizarEstadoDisenoOffline,
@@ -71,6 +78,13 @@
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
+  const idGoogleAnalytics = import.meta.env.VITE_GA_MEASUREMENT_ID?.trim() ?? '';
+  const correoContactoPrivacidadConfigurado =
+    import.meta.env.VITE_PRIVACY_CONTACT_EMAIL?.trim() ?? '';
+  const correoContactoPrivacidad =
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoContactoPrivacidadConfigurado)
+      ? correoContactoPrivacidadConfigurado
+      : '';
 
   let diseños = $state<DiseñoCorte[]>([]);
   let estilosBaseDisponibles = $state<EstiloBase[]>([]);
@@ -104,6 +118,15 @@
   let correoRegistro = $state('');
   let nombreRegistro = $state('');
   let contrasenaRegistro = $state('');
+  let autorizaContactoRegistro = $state(false);
+  let autorizaContacto = $state(false);
+  let actualizandoPreferenciaContacto = $state(false);
+  let mensajePreferenciaContacto = $state('');
+  let mensajePrivacidad = $state('');
+  let consentimientoAnalitica = $state(false);
+  let referidoTikTokEnEstaVisita = false;
+  let referidoTikTokRegistrado = false;
+  let analiticaInicializada = false;
   let contrasenaNueva = $state('');
   let modoRecuperacion = $state(false);
   let correoRecuperacion = $state('');
@@ -659,6 +682,7 @@
             userData.user.id,
           );
           if (resultadoLocal.diseno) {
+            registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });
             void actualizarEstadoSincronizacion(userData.user.id);
           }
           return resultadoLocal;
@@ -736,6 +760,9 @@
       }
       await cargarDisenosSupabase(userData.user.id);
       disenoSupabaseSeleccionado = diseno;
+      registrarEventoEmbudo(finalizar ? 'design_finalized' : 'design_saved', {
+        storage_mode: 'supabase',
+      });
       return { diseno };
     } catch (error) {
       if (esErrorDeRed(error)) sinConexion = true;
@@ -754,6 +781,7 @@
               propietarioId,
             );
             if (resultadoLocal.diseno) {
+              registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });
               return resultadoLocal;
             }
             return { error: resultadoLocal.error };
@@ -898,6 +926,7 @@
           actualizado_en: resultado.actualizado_en,
         };
       }
+      registrarEventoEmbudo('design_finalized', { storage_mode: 'supabase' });
       mensajeActualizacionEstado = `Estado actualizado a ${resultado.estado_diseno}.`;
       requiereRecargaDisenos = false;
     } catch (error) {
@@ -1042,6 +1071,7 @@
   function actualizarSesion(session: Session | null): void {
     const nuevoUserId = session?.user.id ?? null;
     const userIdAnterior = sesionCorteIdeal.userId;
+    autorizaContacto = session?.user.user_metadata?.autoriza_contacto === true;
     if (!session) sesionSinValidarOffline = false;
     sesionCorteIdeal.autenticada = nuevoUserId !== null;
     sesionCorteIdeal.correo = session?.user.email ?? '';
@@ -1178,6 +1208,126 @@
     }
   }
 
+  function iniciarAnaliticaSiConsentida(): boolean {
+    if (!consentimientoAnalitica || !esIdGoogleAnalyticsValido(idGoogleAnalytics)) {
+      return false;
+    }
+
+    window.dataLayer = window.dataLayer ?? [];
+    window.gtag = window.gtag ?? function (): void {
+      window.dataLayer?.push(arguments);
+    };
+
+    if (!analiticaInicializada) {
+      window.gtag('consent', 'default', { analytics_storage: 'denied' });
+      window.gtag('js', new Date());
+      const paginaSinParametros = crearParametrosEvento(
+        new Date(),
+        window.location.origin,
+        window.location.pathname,
+      );
+      window.gtag('config', idGoogleAnalytics, {
+        send_page_view: false,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+        page_location: paginaSinParametros.page_location,
+        page_path: paginaSinParametros.page_path,
+        page_referrer: '',
+      });
+
+      const scriptId = `google-analytics-${idGoogleAnalytics}`;
+      if (!document.getElementById(scriptId)) {
+        const script = document.createElement('script');
+        script.id = scriptId;
+        script.async = true;
+        script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(idGoogleAnalytics)}`;
+        document.head.append(script);
+      }
+      analiticaInicializada = true;
+    }
+
+    window.gtag('consent', 'update', { analytics_storage: 'granted' });
+    return true;
+  }
+
+  function registrarEventoEmbudo(
+    evento: EventoEmbudo,
+    parametros: Record<string, string | boolean> = {},
+  ): boolean {
+    if (!iniciarAnaliticaSiConsentida() || !window.gtag) return false;
+    window.gtag('event', evento, {
+      ...parametros,
+      ...crearParametrosEvento(
+        new Date(),
+        window.location.origin,
+        window.location.pathname,
+      ),
+    });
+    return true;
+  }
+
+  function registrarVisitaReferida(): void {
+    if (
+      referidoTikTokEnEstaVisita &&
+      !referidoTikTokRegistrado &&
+      registrarEventoEmbudo('referral_visit', { source: 'tiktok' })
+    ) {
+      referidoTikTokRegistrado = true;
+    }
+  }
+
+  function cambiarConsentimientoAnalitica(event: Event): void {
+    const aceptado = (event.currentTarget as HTMLInputElement).checked;
+    try {
+      guardarConsentimientoAnalitica(window.localStorage, aceptado);
+    } catch {
+      consentimientoAnalitica = false;
+      mensajePrivacidad = 'No se pudo guardar tu preferencia. La analítica permanecerá desactivada.';
+      return;
+    }
+
+    consentimientoAnalitica = aceptado;
+    if (aceptado) {
+      iniciarAnaliticaSiConsentida();
+      registrarVisitaReferida();
+      mensajePrivacidad = esIdGoogleAnalyticsValido(idGoogleAnalytics)
+        ? 'Preferencia guardada. Puedes retirar tu consentimiento desmarcando esta opción.'
+        : 'Preferencia guardada. Google Analytics no está configurado; no se enviarán eventos.';
+    } else {
+      window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
+      mensajePrivacidad = 'Preferencia guardada. No se enviarán nuevos eventos de analítica.';
+    }
+  }
+
+  async function cambiarAutorizacionContacto(event: Event): Promise<void> {
+    const aceptado = (event.currentTarget as HTMLInputElement).checked;
+    const anterior = autorizaContacto;
+    autorizaContacto = aceptado;
+    actualizandoPreferenciaContacto = true;
+    mensajePreferenciaContacto = '';
+
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          autoriza_contacto: aceptado,
+          fecha_autorizacion_contacto: aceptado ? new Date().toISOString() : null,
+        },
+      });
+      if (error) throw error;
+      autorizaContacto = aceptado;
+      mensajePreferenciaContacto = aceptado
+        ? 'Autorización de contacto guardada.'
+        : 'Autorización de contacto retirada.';
+    } catch (error) {
+      autorizaContacto = anterior;
+      mensajePreferenciaContacto = error instanceof Error
+        ? `No se pudo actualizar la autorización de contacto: ${error.message}`
+        : 'No se pudo actualizar la autorización de contacto.';
+    } finally {
+      actualizandoPreferenciaContacto = false;
+    }
+  }
+
   function explicarErrorAutenticacion(error: Error): string {
     const mensaje = error.message.toLowerCase();
     if (mensaje.includes('invalid login credentials')) {
@@ -1226,19 +1376,30 @@
         email: correoRegistro.trim(),
         password: contrasenaRegistro,
         options: {
-          data: { nombre: nombreRegistro.trim() },
+          data: {
+            nombre: nombreRegistro.trim(),
+            autoriza_contacto: autorizaContactoRegistro,
+            fecha_autorizacion_contacto: autorizaContactoRegistro
+              ? new Date().toISOString()
+              : null,
+          },
           emailRedirectTo: new URL('/', window.location.origin).toString(),
         },
       });
       if (error) throw error;
 
       contrasenaRegistro = '';
+      if (data.session || (data.user?.identities?.length ?? 0) > 0) {
+        registrarEventoEmbudo('account_created');
+      }
+      autorizaContactoRegistro = false;
       if (data.session) {
         actualizarSesion(data.session);
-        mensajeAutenticacion = 'Cuenta creada correctamente.';
+        mensajeAutenticacion =
+          'Cuenta creada y sesión iniciada. Supabase devolvió una sesión activa; este registro no requirió confirmación previa del correo.';
       } else {
         mensajeAutenticacion =
-          'Solicitud de registro enviada. Revisa tu correo y confirma la cuenta si Supabase lo solicita.';
+          'Supabase no devolvió una sesión activa. Si la confirmación de correo está habilitada, revisa tu bandeja y abre el enlace antes de iniciar sesión.';
       }
     } catch (error) {
       errorAutenticacion = true;
@@ -1320,6 +1481,17 @@
     sinConexion = !navigator.onLine;
     const referidoDesdeTikTok =
       new URLSearchParams(window.location.search).get('ref')?.toLowerCase() === 'tiktok';
+    referidoTikTokEnEstaVisita = referidoDesdeTikTok;
+    try {
+      consentimientoAnalitica = obtenerConsentimientoAnalitica(window.localStorage);
+      if (consentimientoAnalitica) {
+        iniciarAnaliticaSiConsentida();
+        registrarVisitaReferida();
+      }
+    } catch {
+      consentimientoAnalitica = false;
+      mensajePrivacidad = 'No se pudo leer la preferencia del navegador. La analítica permanecerá desactivada.';
+    }
     try {
       const resultadoCupon = obtenerCuponPromocional(
         window.location.search,
@@ -1465,6 +1637,9 @@
     try {
       guardarDiseños(siguientesDiseños);
       diseños = siguientesDiseños;
+      registrarEventoEmbudo(finalizar ? 'design_finalized' : 'design_saved', {
+        storage_mode: 'local',
+      });
       errorAlmacenamiento = '';
       void guardarDisenosLocalesEnIndexedDb(siguientesDiseños).catch((error: unknown) => {
         errorAlmacenamientoOffline = error instanceof Error
@@ -1559,6 +1734,10 @@
     try {
       guardarEnvios(siguientesEnvios);
       envios = siguientesEnvios;
+      registrarEventoEmbudo('submission_created', {
+        status: 'Recibido',
+        storage_mode: 'local',
+      });
       barberiaPanelId = barberia.idBarberia;
       mensajeEnvio = 'Tu diseño quedó registrado en este navegador. No se ha enviado por Internet a la barbería.';
       errorEnvio = false;
@@ -1603,6 +1782,7 @@
         barberiaRemotaSeleccionada,
       );
       enviosClienteSupabase = await obtenerEnviosCliente();
+      registrarEventoEmbudo('submission_created', { status: envio.estado_envio });
       envioRemotoMensaje = envio.estado_envio === 'Recibido'
         ? 'Diseño enviado a la barbería. La solicitud está pendiente de respuesta.'
         : `El envío ya existía y conserva el estado ${envio.estado_envio}.`;
@@ -1626,6 +1806,7 @@
 
     try {
       await responderEnvioBarberia(envio.id_envio, decision);
+      registrarEventoEmbudo('submission_decision', { decision: decision.toLowerCase() });
       if (sesionCorteIdeal.userId) {
         enviosBarberiaSupabase = await obtenerEnviosBarberia();
       }
@@ -1675,6 +1856,9 @@
     ) {
       throw new Error('La respuesta de Supabase no confirmó el pago de este envío.');
     }
+    registrarEventoEmbudo('simulated_payment_confirmed', {
+      coupon_applied: confirmado.cupon_aplicado !== null,
+    });
     return confirmado;
   }
 
@@ -1821,6 +2005,22 @@
         {:else}
           <p>Perfil: {sesionCorteIdeal.nombre} ({sesionCorteIdeal.rol}).</p>
         {/if}
+        <div class="preferencia-privacidad">
+          <label for="autoriza-contacto">
+            <input
+              id="autoriza-contacto"
+              type="checkbox"
+              checked={autorizaContacto}
+              onchange={cambiarAutorizacionContacto}
+              disabled={actualizandoPreferenciaContacto}
+            />
+            Autorizo que el equipo de Corte Ideal me contacte sobre mi cuenta y el uso de la aplicación.
+          </label>
+          <p>Es opcional y puedes retirarlo aquí en cualquier momento.</p>
+          {#if mensajePreferenciaContacto}
+            <p role="status">{mensajePreferenciaContacto}</p>
+          {/if}
+        </div>
         <button
           class="accion-seleccion"
           type="button"
@@ -1874,6 +2074,19 @@
             <label for="contrasena-registro">Contraseña</label>
             <input id="contrasena-registro" name="new-password" type="password" autocomplete="new-password" required bind:value={contrasenaRegistro} />
           </div>
+          <div class="preferencia-privacidad">
+            <label for="autoriza-contacto-registro">
+              <input
+                id="autoriza-contacto-registro"
+                type="checkbox"
+                bind:checked={autorizaContactoRegistro}
+              />
+              Autorizo que el equipo de Corte Ideal me contacte sobre mi cuenta y el uso de la aplicación (opcional).
+            </label>
+          </div>
+          <p>
+            Revisa el <a href="#aviso-privacidad">aviso de privacidad</a> antes de registrarte.
+          </p>
           <button type="submit" disabled={procesandoAutenticacion}>
             {procesandoAutenticacion ? 'Creando cuenta...' : 'Crear cuenta'}
           </button>
@@ -2284,6 +2497,11 @@
                   }}
                   onPagoCompletado={(detalle) => confirmarPagoRemoto(envio, detalle)}
                   onPagoConfirmado={reflejarPagoConfirmado}
+                  onPagoRechazado={(detalle) => {
+                    registrarEventoEmbudo('simulated_payment_rejected', {
+                      reason: detalle.motivo,
+                    });
+                  }}
                 />
               {:else if envio.estado_envio === 'Aceptado' && envio.costo_servicio !== null && envio.costo_servicio > 0 && (sinConexion || !navigator.onLine)}
                 <p role="status">Conecta a Internet y valida tu sesión para realizar el pago simulado.</p>
@@ -2514,28 +2732,96 @@
   </main>
 
   <footer class="pie">
-    <section id="aviso-privacidad-ia" class="aviso-privacidad-ia" aria-labelledby="titulo-aviso-privacidad-ia">
-      <h2 id="titulo-aviso-privacidad-ia">Inteligencia artificial</h2>
-      <p>
-        Si solicitas una propuesta, tu descripción o el archivo elegido (fotografía o audio) y los nombres
-        de estilos disponibles se envían a Google Gemini a través de una Supabase Edge Function para
-        sugerir campos de personalización. La aplicación no adjunta a Gemini tu nombre, el identificador
-        de cuenta/diseño, el nombre del archivo ni credenciales; cualquier dato que incluyas en el texto,
-        la imagen o el audio sí se transmite. Corte Ideal no guarda los archivos en su base de datos ni en
-        almacenamiento; se procesan temporalmente en memoria. La solicitud a Gemini pide modo sin estado
-        (<code>store: false</code>), lo que no determina por sí solo todos los tratamientos o plazos del proveedor.
-      </p>
-      <p>
-        El uso gratuito de Gemini API puede permitir que Google use entradas y respuestas para mejorar
-        sus productos y que revisores humanos las procesen; el uso de pago tiene condiciones distintas.
-        Consulta los
-        <a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noreferrer">
-          términos vigentes de Gemini API
-        </a>
-        y verifica el nivel del proyecto antes de enviar información. No incluyas datos sensibles ni
-        fotografías o audios de otras personas sin autorización. La propuesta es orientativa: revísala,
-        modifícala o descártala; solo se guarda cuando usas explícitamente los controles existentes.
-      </p>
+    <section id="aviso-privacidad" class="aviso-privacidad" aria-labelledby="titulo-aviso-privacidad">
+      <h2 id="titulo-aviso-privacidad">Aviso de privacidad</h2>
+      <div class="apartados-privacidad">
+        <section aria-labelledby="privacidad-datos">
+          <h3 id="privacidad-datos">Qué datos pedimos</h3>
+          <p>
+            Para crear una cuenta solicitamos nombre, correo y contraseña; Supabase Auth gestiona las
+            credenciales. Guardamos los campos, estados y fechas de los diseños y envíos que solicites,
+            además del estado y referencia del pago simulado. Los diseños locales pueden permanecer en
+            este dispositivo mediante almacenamiento del navegador. La autorización opcional de contacto
+            y su fecha se guardan en los metadatos de la cuenta.
+          </p>
+        </section>
+        <section aria-labelledby="privacidad-finalidad">
+          <h3 id="privacidad-finalidad">Para qué los usamos</h3>
+          <p>
+            Para autenticarte, guardar y sincronizar diseños, enviarlos a una barbería que elijas y
+            registrar el resultado de la simulación de pago. Si lo solicitas, una descripción, fotografía
+            o audio se procesa para proponer campos de personalización. No introduzcas datos sensibles.
+          </p>
+        </section>
+        <section aria-labelledby="privacidad-acceso">
+          <h3 id="privacidad-acceso">Quién los ve</h3>
+          <p>
+            Supabase recibe los datos de cuenta y los que guardas en sus servicios. Una barbería recibe
+            los detalles de un diseño cuando eliges enviárselo. Las solicitudes al asistente se transmiten
+            a Google Gemini; los eventos de analítica solo se envían a Google Analytics si lo habilitas
+            aquí y el servicio está configurado. Consulta los avisos y términos actuales de cada proveedor.
+          </p>
+        </section>
+        <section aria-labelledby="privacidad-analitica">
+          <h3 id="privacidad-analitica">Analítica</h3>
+          <p>
+            Google Analytics es opcional y no se carga hasta que lo autorices. Si está configurado,
+            enviamos eventos generales del embudo, su fecha y la ruta sin parámetros; no enviamos correo,
+            texto libre, nombres ni identificadores de diseños. La referencia <code>ref=tiktok</code> se
+            registra como origen solo con consentimiento. Google puede procesar datos técnicos del
+            navegador junto con los eventos; consulta su aviso y la configuración de la propiedad.
+            Puedes retirar tu autorización desmarcando la casilla. Si falta el identificador de medición,
+            no se envían eventos.
+          </p>
+          <label class="control-privacidad" for="consentimiento-analitica">
+            <input
+              id="consentimiento-analitica"
+              type="checkbox"
+              checked={consentimientoAnalitica}
+              onchange={cambiarConsentimientoAnalitica}
+            />
+            Acepto el uso opcional de Google Analytics.
+          </label>
+          {#if mensajePrivacidad}
+            <p role="status">{mensajePrivacidad}</p>
+          {/if}
+        </section>
+        <section aria-labelledby="privacidad-ia">
+          <h3 id="privacidad-ia">Inteligencia artificial</h3>
+          <p>
+            Si solicitas una propuesta, tu descripción o el archivo elegido (fotografía o audio) y los nombres
+            de estilos disponibles se envían a Google Gemini a través de una Supabase Edge Function para
+            sugerir campos de personalización. La aplicación no adjunta a Gemini tu nombre, el identificador
+            de cuenta/diseño, el nombre del archivo ni credenciales; cualquier dato que incluyas en el texto,
+            la imagen o el audio sí se transmite. Corte Ideal no guarda los archivos en su base de datos ni en
+            almacenamiento; se procesan temporalmente en memoria. La solicitud a Gemini pide modo sin estado
+            (<code>store: false</code>), lo que no determina por sí solo todos los tratamientos o plazos del proveedor.
+          </p>
+          <p>
+            El uso gratuito de Gemini API puede permitir que Google use entradas y respuestas para mejorar
+            sus productos y que revisores humanos las procesen; el uso de pago tiene condiciones distintas.
+            Consulta los
+            <a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noreferrer">
+              términos vigentes de Gemini API
+            </a>
+            y verifica el nivel del proyecto antes de enviar información. No incluyas datos sensibles ni
+            fotografías o audios de otras personas sin autorización. La propuesta es orientativa: revísala,
+            modifícala o descártala; solo se guarda cuando usas explícitamente los controles existentes.
+          </p>
+        </section>
+        <section aria-labelledby="privacidad-contacto">
+          <h3 id="privacidad-contacto">Contacto</h3>
+          {#if correoContactoPrivacidad}
+            <p>Para consultas de privacidad o retirar el permiso de contacto, escribe a <a href={`mailto:${correoContactoPrivacidad}`}>{correoContactoPrivacidad}</a>.</p>
+          {:else}
+            <p>
+              El correo de contacto para privacidad aún no está configurado. Antes de publicar o invitar
+              participantes, el equipo responsable debe establecer <code>VITE_PRIVACY_CONTACT_EMAIL</code>.
+              Si ya autorizaste el contacto, puedes retirarlo desde tu cuenta.
+            </p>
+          {/if}
+        </section>
+      </div>
     </section>
     <p>Corte Ideal · Diseña tu propio estilo</p>
     <p>Tu estilo, descrito con tus propias preferencias.</p>

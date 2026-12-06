@@ -1,51 +1,106 @@
-# Guion preliminar de pruebas con usuarios — Corte Ideal
+# Protocolo de pruebas con participantes — Corte Ideal
 
-**Estado:** borrador; no usar para pruebas reales hasta publicar una versión definitiva y confirmar que las funciones de envío y pago estén disponibles. Este archivo no contiene participantes ni resultados reales.
+**Estado:** plantilla preparada; no se ha reclutado ni observado a ninguna
+persona. Publicar esta versión antes de invitar participantes. La rúbrica
+original y sus anexos A/B no se encuentran en el repositorio; por eso las
+plantillas de abajo no afirman reproducir su formato exacto. Obtener y cotejar
+esa fuente —especialmente el texto validado del SUS— antes de administrar el
+cuestionario o declarar cumplimiento literal.
 
-## Participantes y privacidad
+## Alcance y protección de datos
 
-- Reclutar cinco personas adultas que **no pertenezcan al curso**.
-- Usar los códigos P1, P2, P3, P4 y P5. No registrar nombres, correo, teléfono, credenciales ni datos de tarjeta.
-- Explicar el propósito académico, las tareas, la observación, los datos que se anotarán y su conservación. Solicitar consentimiento informado antes de iniciar.
-- La participación es voluntaria; se puede pausar o retirar sin penalización. Si la persona no consiente, no iniciar ni conservar observaciones.
-- No usar cuentas o diseños de otras personas. Para el pago, usar exclusivamente el módulo de simulación y tarjetas de prueba; nunca una tarjeta real.
-- Registrar únicamente código, tiempo por tarea, resultado, dificultades observables y respuestas SUS. No completar esta plantilla por anticipado.
+- Plan previsto: cinco personas adultas que no pertenezcan al curso, identificadas
+  únicamente como P1–P5. Los códigos son espacios reservados, no participantes.
+- Participación voluntaria. No registrar nombres, correo, teléfono, credenciales,
+  fecha de nacimiento, datos de tarjeta, voz, imagen personal ni otros datos
+  identificables. No grabar pantalla, audio o rostro.
+- Explicar el propósito académico, las tareas, la observación, los datos
+  anotados, su uso y el contacto de privacidad antes de empezar. Usar cuentas y
+  diseños de prueba controlados, sin acceder a cuentas o datos ajenos.
+- El asistente puede transmitir a Google Gemini el texto, imagen o audio elegido;
+  no utilizar material personal ni identificable. No tomar capturas durante una
+  sesión con participantes.
+- El módulo de pago es una simulación académica: nunca introducir tarjetas
+  reales. Detener la sesión si se muestra información personal o si la persona
+  retira el consentimiento.
 
-## Instrucción para quien modera
+## Consentimiento informado — plantilla vacía
 
-Leer: “Prueba Corte Ideal como lo harías normalmente. Mientras avanzas, puedes contar qué estás buscando. No estamos evaluándote a ti; buscamos conocer qué partes de la aplicación resultan claras o difíciles. Puedes detenerte en cualquier momento.”
+Código asignado: ________  Fecha: __________
 
-No guiar ni sugerir controles salvo que la persona solicite ayuda. Si se da una pista, registrarla. Detener la tarea al llegar al límite de tiempo y anotar el resultado como no completado, sin inventar una causa.
+Se me explicó que esta actividad evalúa la aplicación Corte Ideal y no mis
+capacidades. Entiendo las tareas, que se anotarán observaciones asociadas solo a
+un código, que mi participación es voluntaria y que puedo detenerme o retirarme
+sin penalización. Se me indicó que no debo introducir información personal ni
+tarjetas reales, y que una solicitud al asistente puede transmitir el contenido
+elegido a Google Gemini. Pude hacer preguntas antes de decidir.
 
-## Tareas
+- [ ] Confirmo que recibí y comprendí la explicación.
+- [ ] Acepto participar voluntariamente.
+- [ ] Comprendo que puedo detenerme o retirar mi participación.
 
-Los tiempos son límites previstos para el futuro piloto, no resultados observados.
+**No iniciar la prueba si no se marcaron las tres casillas.** No añadir nombre,
+correo, firma ni otra identidad a esta copia de trabajo. Si la institución exige
+un formato firmado o un aviso aprobado, usar el formato institucional antes de
+reclutar.
 
-| N.º | Tarea para leer al participante | Límite | Criterio de éxito |
+## Guion para quien modera
+
+Leer: “Gracias por participar. Vamos a probar Corte Ideal, no tus habilidades.
+Completa las tareas como lo harías normalmente y, si te resulta cómodo, comenta
+qué estás buscando. No te indicaré dónde hacer clic salvo que me pidas ayuda.
+Puedes parar en cualquier momento. No escribas información personal ni uses una
+tarjeta real.”
+
+No sugerir controles salvo que se solicite ayuda. Registrar cualquier pista
+ofrecida. Un error de red, falta de cuenta o función no disponible se marca como
+bloqueo observado; no simular un resultado ni atribuirlo a la persona.
+
+## Tres tareas previstas
+
+Los límites son condiciones futuras del protocolo, no resultados observados.
+Usar contenido sintético y no introducir información identificable.
+
+| N.º | Instrucción para leer | Límite | Criterio observable |
 |---|---|---:|---|
-| 1 | Crea un diseño personalizado para un corte que te gustaría solicitar y guárdalo. | 3 min | Se guarda una ficha y la persona reconoce la confirmación. |
-| 2 | Encuentra el diseño que acabas de guardar y cambia una característica. | 3 min | Localiza la ficha, modifica una característica y conserva el cambio. |
-| 3 | Cuando estés conforme, finaliza ese diseño y envíalo a una barbería disponible. | 3 min | Finaliza y registra el envío al destinatario previsto. La interfaz actual solo registra localmente; comprobar el envío remoto queda pendiente de la implementación. |
-| 4 | Para un servicio que una barbería haya aceptado, completa el pago simulado y aplica el cupón si está disponible. | 4 min | Solo sobre un envío aceptado y de costo positivo, completa el simulador; nunca usa tarjeta real. La función está pendiente de implementación. |
+| 1 | Crea y guarda un diseño de corte con las características que prefieras. | 5 min | Se observa una acción de guardado y una confirmación visible. |
+| 2 | Usa el asistente de texto para pedir una propuesta, revísala, cambia algo si quieres, aplícala y guarda el diseño cuando estés conforme. | 5 min | La propuesta requiere acción explícita; se puede revisar/editar y el guardado se confirma. Si el servicio no está disponible, marcar bloqueo y permitir continuar manualmente, sin inventar propuesta. |
+| 3 | Finaliza un diseño que esté listo y envíalo a una barbería disponible. Si existe un envío de prueba ya aceptado y la persona quiere continuar, completa solo el pago simulado con datos ficticios. | 5 min | Se observa el estado y la confirmación del envío. La parte de pago es condicional; usar únicamente tarjetas ficticias y nunca crear un resultado no confirmado. |
 
-Si una función todavía no está implementada, no simular su resultado: marcar la tarea como “no ejecutable — función pendiente” y no presentar el dato como resultado de participante. Para el estudio definitivo, ejecutar las cuatro tareas cuando el flujo completo esté listo.
+Si una función todavía no está disponible para el entorno de la sesión, anotar
+“bloqueada/no ejecutable” y la causa observada. No sustituirla por una
+demostración del moderador ni convertir una prueba técnica previa en resultado
+de participante.
 
-## Registro por tarea
+## Registro de tareas — una copia vacía por código
 
-Usar una copia de esta tabla por participante. Éxito y dificultad se registran después de observar la tarea.
+Código: ________
 
-| Tarea | Inicio/fin o duración | Éxito (sí/no) | Pistas (ninguna/describir) | Dificultad observada, sin interpretación inventada |
-|---|---|---|---|---|
-| 1 |  |  |  |  |
-| 2 |  |  |  |  |
-| 3 |  |  |  |  |
-| 4 |  |  |  |  |
+| Tarea | Inicio | Fin/duración | Resultado (sí/no/bloqueada) | Pistas (ninguna/describir) | Observación literal, sin interpretación |
+|---|---|---|---|---|---|
+| 1 |  |  |  |  |  |
+| 2 |  |  |  |  |  |
+| 3 |  |  |  |  |  |
 
-## Cuestionario SUS
+## Hoja de observaciones vacía — plantilla de trabajo
 
-Después de las tareas, aplicar la versión española validada de los 10 ítems de System Usability Scale sin cambiar sus enunciados. Para cada ítem registrar una respuesta de 1 (muy en desacuerdo) a 5 (muy de acuerdo). Adjuntar la traducción aprobada en la versión definitiva del protocolo; este borrador no sustituye ni inventa una traducción validada.
+| Código | Tarea | Hecho observable | Dificultad expresada u observada | Ayuda ofrecida | Nota posterior |
+|---|---|---|---|---|---|
+|  |  |  |  |  |  |
 
-| Ítem SUS | Respuesta (1–5) |
+No resumir como “fácil”, “difícil” o “satisfecho” si la persona no lo dijo ni se
+registró una conducta concreta que lo respalde.
+
+## Cuestionario SUS — anexo A pendiente de cotejo
+
+Antes de usarlo, insertar o leer literalmente la versión española validada que
+aparezca en el anexo A original. Esta plantilla no reemplaza ni inventa sus
+enunciados. Registrar una respuesta por ítem: 1 (muy en desacuerdo) a 5 (muy de
+acuerdo). Dejar vacíos hasta una sesión real.
+
+Código: ________
+
+| Ítem del SUS (enunciado del anexo A) | Respuesta (1–5) |
 |---:|---:|
 | 1 |  |
 | 2 |  |
@@ -57,17 +112,27 @@ Después de las tareas, aplicar la versión española validada de los 10 ítems 
 | 8 |  |
 | 9 |  |
 | 10 |  |
+| Puntaje calculado después de completar los diez ítems |  |
 
-Calcular el puntaje solo después de obtener las diez respuestas: para ítems impares restar 1 a la respuesta; para pares restar la respuesta a 5; sumar los diez valores y multiplicar por 2,5. El puntaje va de 0 a 100 y no es un porcentaje. Mantenerlo asociado al código P1–P5, nunca a identidad personal.
+Fórmula estándar: para ítems impares restar 1 a la respuesta; para ítems pares
+restar la respuesta a 5; sumar los diez valores y multiplicar por 2,5. El
+resultado va de 0 a 100 y no es un porcentaje. No calcular puntajes incompletos
+ni registrar datos antes de obtener las respuestas.
 
-## Hoja vacía de participantes
+## Tabla de participantes — anexo B pendiente de cotejo
 
-Los códigos siguientes son espacios reservados; no afirman que se haya reclutado a nadie.
+Los códigos son casillas reservadas; no acreditan reclutamiento ni
+consentimiento.
 
-| Código | Consentimiento confirmado antes de iniciar | Estado |
+| Código | Consentimiento confirmado antes de iniciar | Estado/fecha real |
 |---|---|---|
-| P1 |  | Sin reclutar / pendiente |
-| P2 |  | Sin reclutar / pendiente |
-| P3 |  | Sin reclutar / pendiente |
-| P4 |  | Sin reclutar / pendiente |
-| P5 |  | Sin reclutar / pendiente |
+| P1 |  |  |
+| P2 |  |  |
+| P3 |  |  |
+| P4 |  |  |
+| P5 |  |  |
+
+El anexo B original no está en el repositorio. Antes de usar esta tabla, cotejar
+campos y formato con el documento de la asignatura. Conservar consentimientos y
+registros conforme a las indicaciones institucionales; no publicar respuestas
+individuales identificables.

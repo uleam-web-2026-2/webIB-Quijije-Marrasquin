@@ -32,6 +32,8 @@ npm run check
 npm run build
 npm run test:asistente
 npm run check:asistente
+npm run test:analitica
+npm run test:offline
 npm --prefix modulo-pago run check
 npm --prefix modulo-pago run build
 npm --prefix modulo-pago test
@@ -52,12 +54,15 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 - Contrato, vistas, matriz de roles y requisitos: [`docs/hito3_hoja.md`](docs/hito3_hoja.md).
 - Estado, contrato y pruebas: [`docs/hito3/pago-simulado.md`](docs/hito3/pago-simulado.md) y [`docs/hito3/sincronizacion-offline.md`](docs/hito3/sincronizacion-offline.md).
 - Arquitectura, configuración y comprobaciones del asistente: [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md).
+- Privacidad, analítica, Render y verificación de Auth: [`docs/hito3/publicacion-render.md`](docs/hito3/publicacion-render.md).
+- Guion, consentimiento y plantillas vacías de pruebas: [`docs/hito3/pruebas/guion-preliminar.md`](docs/hito3/pruebas/guion-preliminar.md).
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
 * **Migraciones:** 001, 002 y 003 se reportaron aplicadas manualmente; la 004 correctiva también se reportó aplicada. No volver a ejecutar estas migraciones.
 * **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El responsable reportó el flujo de envío, aceptación y pago con BIENVENIDA10 en Supabase: costo simulado USD 10.00 y USD 9.00 confirmados. También reportó idempotencia verificada en SQL con `ROLLBACK` y rechazo correcto sin modificar el pago del envío. No se repitió la solicitud idempotente por HTTP.
-* **Publicación:** la URL pública del módulo y CORS de producción siguen pendientes. Configura `VITE_MODULO_PAGO_URL` con la URL HTTPS de `modulo-pago.js` en el build de producción.
+* **Publicación:** `render.yaml` prepara servicios estáticos independientes para la app y el módulo. No se han desplegado ni probado sus URLs públicas/CORS. Configura las variables de servicio indicadas en [`docs/hito3/publicacion-render.md`](docs/hito3/publicacion-render.md).
+* **Privacidad y analítica:** el aviso de seis apartados, el permiso de contacto opcional y GA4 opcional están integrados. GA4 no envía datos hasta que se configure un ID de medición y se acepte el consentimiento. El correo de privacidad también debe configurarse antes de publicar.
 
 ## 🔎 Estado de validación
 El contrato del microfrontend cuenta con pruebas automatizadas independientes. El rechazo se probó con datos ficticios; la idempotencia del pago se comprobó en SQL dentro de una transacción con `ROLLBACK`, no por HTTP. La migración local de un diseño sintético desde `localStorage` a IndexedDB y su lectura tras recargar sin conexión se comprobaron en un preview aislado. El 6 de diciembre de 2026, en sesión cliente, se guardaron y sincronizaron diseños sintéticos sin conexión; también se detectó un conflicto real de versión tras HTTP 504, se conservó la copia local y se resolvió mediante reaplicación explícita, confirmada luego por HTTP 200. La discrepancia SQLSTATE `40001` está en los registros, pero no se pudo confirmar si un bloqueo de PostgreSQL causó la demora de 125 segundos. La resolución reveló y corrigió un `DataCloneError` al persistir datos reactivos de Svelte en IndexedDB. Gemini se probó anteriormente con texto, una ilustración PNG sintética y voz WAV sintetizada; en esta sesión una repetición de texto recibió HTTP 503, así que no se generó una nueva captura de propuesta textual. La propuesta textual previa fue aplicada, editada y guardada explícitamente; imagen/audio no se guardaron. Las capturas nuevas de texto guardado y sincronización no pudieron persistirse en el repositorio de manera legible; no se conservaron archivos en blanco. Los nombres de `GEMINI_API_KEY` y `ASISTENTE_ALLOWED_ORIGINS` están configurados como secretos de Supabase, sin leer ni publicar sus valores. Consulta [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md) y [`docs/hito3/sincronizacion-offline.md`](docs/hito3/sincronizacion-offline.md); nunca añadas la clave al frontend o a `.env.local`.

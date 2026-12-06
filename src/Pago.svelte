@@ -15,6 +15,7 @@
     onVerificarConexion: () => Promise<void>;
     onPagoCompletado: (detail: PagoCompletadoDetail) => Promise<EnvioDiseno>;
     onPagoConfirmado: (envio: EnvioDiseno) => void;
+    onPagoRechazado: (detail: PagoRechazadoDetail) => void;
   }
 
   let {
@@ -24,6 +25,7 @@
     onVerificarConexion,
     onPagoCompletado,
     onPagoConfirmado,
+    onPagoRechazado,
   }: Props = $props();
   let contenedor: HTMLDivElement;
   let modulo = $state<HTMLElement | null>(null);
@@ -106,6 +108,7 @@
         mensaje = 'El módulo devolvió un rechazo no válido para este envío.';
         return;
       }
+      onPagoRechazado(detalle);
       pagoPendiente = null;
       error = false;
       mensaje = detalle.motivo === 'tarjeta_rechazada'
@@ -121,6 +124,7 @@
       elemento.setAttribute('monto', String(monto));
       elemento.setAttribute('pedido', pedido);
       elemento.setAttribute('cupon', cupon);
+      elemento.setAttribute('data-cupon', cupon);
       elemento.verificarConexion = onVerificarConexion;
       elemento.addEventListener('pago-completado', alCompletar);
       elemento.addEventListener('pago-rechazado', alRechazar);
@@ -151,6 +155,7 @@
     modulo.setAttribute('monto', String(monto));
     modulo.setAttribute('pedido', pedido);
     modulo.setAttribute('cupon', cupon);
+    modulo.setAttribute('data-cupon', cupon);
   });
 </script>
 
