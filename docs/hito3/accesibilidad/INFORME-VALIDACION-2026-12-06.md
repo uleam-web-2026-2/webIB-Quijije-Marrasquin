@@ -96,6 +96,10 @@ script externo no se cargó.
 - Con una sesión cliente autorizada, se generó una propuesta Gemini de texto,
   se aplicó, editó y guardó explícitamente. No se guardó automáticamente al
   generarla ni al aplicarla.
+- En producción se generaron propuestas desde una imagen PNG ilustrada y un
+  audio WAV sintetizado. Ambas quedaron en la pantalla de revisión; el conteo
+  de filas remotas permaneció en 13 y no se aplicaron ni guardaron. La propuesta
+  de audio se descartó explícitamente.
 - El diseño sintético `QA Validación Prod 2026-12-06 11-58` quedó finalizado y
   sincronizado. Se envió a una barbería pública elegida; el estado confirmado
   fue `Recibido` / `Pendiente de respuesta`.
@@ -107,9 +111,11 @@ script externo no se cargó.
 - No se aceptó analítica en nombre del usuario; por tanto, no se atribuyen
   eventos GA4 a esta comprobación.
 - El pago integrado mostró el cupón y el importe de prueba descontado en un
-  envío aceptado existente, pero no se completó otra operación de pago ni se
-  alteró su estado. La nueva solicitud sintética no puede habilitar pago hasta
-  que la barbería responda.
+  envío aceptado existente. Se ejecutó la tarjeta ficticia de rechazo en el
+  registro de prueba pendiente: el módulo rechazó la simulación, limpió los
+  campos y confirmó que el estado del envío no cambió. No se completó un pago
+  aprobado; la nueva solicitud sintética no puede habilitar pago hasta que la
+  barbería responda.
 - El conflicto/resolución de `QA Conflict 2026-12-06` consta en la evidencia
   funcional anterior de [sincronizacion-offline.md](../sincronizacion-offline.md);
   no se alteró ese diseño en esta revisión.
@@ -120,5 +126,7 @@ script externo no se cargó.
   sustituye esa prueba.
 - Completar el pago integrado del nuevo envío solo después de una aceptación
   auténtica por parte de la barbería.
+- Verificar la instalación desde el prompt/interfaz del navegador; solo se
+  comprobaron HTTPS, manifest y control activo del Service Worker.
 - Verificar eventos GA4 personalizados únicamente después de que una persona
   otorgue consentimiento explícito.
