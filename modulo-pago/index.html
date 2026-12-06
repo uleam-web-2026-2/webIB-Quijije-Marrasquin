@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Demostración académica del módulo independiente de pago simulado de Corte Ideal." />
+    <title>Demostración del módulo de pago · Corte Ideal</title>
+    <style>
+      :root {
+        color: #242424;
+        background: #f5f2ec;
+        font-family: system-ui, sans-serif;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 1.5rem;
+      }
+
+      main {
+        display: grid;
+        gap: 1.5rem;
+        width: min(100%, 56rem);
+        margin-inline: auto;
+      }
+
+      header,
+      section {
+        display: grid;
+        gap: 0.8rem;
+        padding: 1.25rem;
+        border: 1px solid #d6d1c8;
+        border-radius: 0.75rem;
+        background: white;
+      }
+
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      select {
+        width: fit-content;
+        min-height: 2.7rem;
+        padding: 0.4rem 0.6rem;
+        font: inherit;
+      }
+
+      :focus-visible {
+        outline: 3px solid #245d74;
+        outline-offset: 3px;
+      }
+
+      pre {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      @media (max-width: 32rem) {
+        body {
+          padding: 0.75rem;
+        }
+
+        header,
+        section {
+          padding: 1rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>DEMO INDEPENDIENTE · DATOS FICTICIOS</p>
+        <h1>Módulo de pago de prueba</h1>
+        <p>Este entorno no procesa pagos reales. Usa únicamente las tarjetas de prueba indicadas.</p>
+      </header>
+
+      <section aria-labelledby="pedido-demo">
+        <h2 id="pedido-demo">Pedido de demostración</h2>
+        <p>Identificador ficticio: <code>DEMO-PEDIDO-001</code></p>
+        <p>Monto de demostración: $25.00 USD</p>
+        <label for="cupon-demo">Cupón de demostración</label>
+        <select id="cupon-demo">
+          <option value="">Sin cupón</option>
+          <option value="BIENVENIDA10">BIENVENIDA10 · válido, 10 %</option>
+          <option value="NO-VALIDO">NO-VALIDO · inválido</option>
+        </select>
+
+        <modulo-pago
+          id="pago-demo"
+          monto="25"
+          pedido="DEMO-PEDIDO-001"
+          cupon=""
+        ></modulo-pago>
+      </section>
+
+      <section aria-labelledby="eventos-demo">
+        <h2 id="eventos-demo">Eventos recibidos</h2>
+        <p id="eventos-ayuda">Se muestran solo los datos públicos del contrato; no se registran campos de tarjeta.</p>
+        <pre id="eventos" aria-describedby="eventos-ayuda" role="status">Aún no se ha recibido ningún evento.</pre>
+      </section>
+    </main>
+    <script type="module" src="/src/demo.ts"></script>
+  </body>
+</html>
