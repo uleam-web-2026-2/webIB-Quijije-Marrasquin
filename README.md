@@ -7,7 +7,7 @@ Aplicación web para personalizar diseños de corte y compartirlos con barbería
 * **Estudiante 2:** Marrasquin Anthony
 
 ## 🛠️ Requisitos Previos
-* Node.js LTS instalado (v22+ recomendado).
+* Node.js LTS instalado (v22.6+ recomendado para las pruebas del asistente).
 * Git configurado.
 * VS Code recomendado.
 
@@ -30,6 +30,8 @@ Comandos de validación:
 ```powershell
 npm run check
 npm run build
+npm run test:asistente
+npm run check:asistente
 npm --prefix modulo-pago run check
 npm --prefix modulo-pago run build
 npm --prefix modulo-pago test
@@ -49,6 +51,7 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 ## 📄 Documentación del Hito 3
 - Contrato, vistas, matriz de roles y requisitos: [`docs/hito3_hoja.md`](docs/hito3_hoja.md).
 - Estado, contrato y pruebas: [`docs/hito3/pago-simulado.md`](docs/hito3/pago-simulado.md) y [`docs/hito3/sincronizacion-offline.md`](docs/hito3/sincronizacion-offline.md).
+- Arquitectura, configuración y comprobaciones del asistente: [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md).
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
@@ -57,4 +60,4 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 * **Publicación:** la URL pública del módulo y CORS de producción siguen pendientes. Configura `VITE_MODULO_PAGO_URL` con la URL HTTPS de `modulo-pago.js` en el build de producción.
 
 ## 🔎 Estado de validación
-El contrato del microfrontend cuenta con pruebas automatizadas independientes. El rechazo se probó manualmente con datos ficticios; la repetición idempotente se comprobó en SQL dentro de una transacción con `ROLLBACK`, no por HTTP. Las pruebas de sincronización offline requieren cuentas autorizadas. El asistente Gemini sigue pendiente.
+El contrato del microfrontend cuenta con pruebas automatizadas independientes. El rechazo se probó manualmente con datos ficticios; la repetición idempotente se comprobó en SQL dentro de una transacción con `ROLLBACK`, no por HTTP. Las pruebas de sincronización offline requieren cuentas autorizadas. El asistente de Gemini está integrado en el código mediante una Edge Function autenticada y propuestas revisables desde texto, fotografía o audio. Falta configurar `GEMINI_API_KEY` y los orígenes permitidos como secretos de Supabase, desplegar la función y completar pruebas con el servicio real. Consulta [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md); nunca añadas la clave al frontend o a `.env.local`.

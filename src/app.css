@@ -325,6 +325,27 @@ td a {
   margin: 4px 0;
 }
 
+.aviso-privacidad-ia {
+  max-width: 76rem;
+  margin-bottom: 1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--papel);
+  color: var(--tinta);
+  line-height: 1.55;
+}
+
+.aviso-privacidad-ia h2 {
+  margin: 0 0 0.5rem;
+  color: var(--verde-hondo);
+  font-size: 1rem;
+}
+
+.aviso-privacidad-ia p {
+  margin: 0.4rem 0;
+}
+
 /* Pantallas estrechas: cada fila funciona como bloque sin scroll horizontal de página. */
 @media screen and (max-width: 600px) {
   .tabla-scroll {

@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAsistenteHandler } from './handler.ts';
+import {
+  opcionesAsistente,
+  validarEntradaAsistente,
+  validarPropuestaAsistente as validarRespuestaServidor,
+} from './contract.ts';
+import {
+  aplicarPropuestaAsistente,
+  validarPropuestaAsistente,
+} from '../../../src/lib/asistenteContrato.ts';
+import { estilosBarba, diseñosLaterales, longitudesSuperiores, terminacionesNuca, texturas, tiposDegradado } from '../../../src/lib/diseños.ts';
+
+const origen = 'http://localhost:5173';
+const estilos = ['Mid Fade', 'Taper Fade'];
+const propuestaValida = {
+  estiloBase: 'Mid Fade',
+  tipoDegradado: 'Bajo',
+  longitudSuperior: 'Medio',
+  textura: 'Ondulada',
+  disenoLateral: '',
+  terminacionNuca: '',
+  estiloBarba: '',
+  observaciones: '',
+};
+const config = {
+  supabaseUrl: 'https://proyecto.example',
+  supabasePublicKey: 'public-test-key',
+  geminiApiKey: 'test-key-not-real',
+  allowedOrigins: origen,
+};
+
+function crearFetchMock(salidaGemini = propuestaValida, capturar = () => {}) {
+  const llamadas = [];
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(input);
+    llamadas.push({ url, init });
+    if (url.pathname === '/auth/v1/user') {
+      return Response.json({ id: 'user-test-id' });
+    }
+    if (url.pathname === '/rest/v1/rpc/hito3_obtener_mi_cliente') {
+      return Response.json([{ id_cliente: 'cliente-test-id', nombre: 'Cliente de prueba' }]);
+    }
+    if (url.pathname === '/rest/v1/rpc/hito3_obtener_mi_barberia') {
+      return Response.json([]);
+    }
+    if (url.pathname === '/rest/v1/estilos_base') {
+      return Response.json(estilos.map((nombre) => ({ nombre })));
+    }
+    if (url.pathname === '/v1beta/interactions') {
+      const cuerpo = JSON.parse(init.body);
+      capturar(cuerpo);
+      return Response.json({
+        output_text: typeof salidaGemini === 'string' ? salidaGemini : JSON.stringify(salidaGemini),
+      });
+    }
+    throw new Error(`Llamada no esperada: ${url.pathname}`);
+  };
+  return { fetchImpl, llamadas };
+}
+
+function crearRequest(body, options = {}) {
+  return new Request('https://proyecto.example/functions/v1/asistente', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer session-test-token',
+      Origin: origen,
+      ...options.headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test('mantiene sincronizadas las opciones del cliente y del servidor', () => {
+  assert.deepEqual(opcionesAsistente, {
+    tipoDegradado: tiposDegradado,
+    longitudSuperior: longitudesSuperiores,
+    textura: texturas,
+    disenoLateral: diseñosLaterales,
+    terminacionNuca: terminacionesNuca,
+    estiloBarba: estilosBarba,
+  });
+});
+
+test('valida una propuesta cerrada y rechaza valores que no existen', () => {
+  assert.deepEqual(validarPropuestaAsistente(propuestaValida, estilos), propuestaValida);
+  assert.deepEqual(validarRespuestaServidor(propuestaValida, estilos), propuestaValida);
+  assert.equal(
+    validarPropuestaAsistente({ ...propuestaValida, tipoDegradado: 'Extremo' }, estilos),
+    null,
+  );
+  assert.equal(
+    validarPropuestaAsistente({ ...propuestaValida, estiloBase: 'Estilo inventado' }, estilos),
+    null,
+  );
+});
+
+test('aplicar requiere una acción del usuario y no modifica la identidad ni el objeto original', () => {
+  const formulario = {
+    cliente: 'Cliente local',
+    nombreDiseño: 'Mi corte',
+    estiloBase: '',
+    tipoDegradado: '',
+    longitudSuperior: '',
+    textura: '',
+    diseñoLateral: '',
+    terminacionNuca: '',
+    estiloBarba: '',
+    observaciones: 'Nota preexistente',
+  };
+  const aplicado = aplicarPropuestaAsistente(formulario, propuestaValida);
+  assert.equal(formulario.estiloBase, '');
+  assert.equal(aplicado.estiloBase, 'Mid Fade');
+  assert.equal(aplicado.tipoDegradado, 'Bajo');
+  assert.equal(aplicado.cliente, 'Cliente local');
+  assert.equal(aplicado.nombreDiseño, 'Mi corte');
+  assert.equal(aplicado.observaciones, 'Nota preexistente');
+});
+
+test('genera propuesta desde texto usando Gemini estructurado y no ejecuta escrituras de diseños', async () => {
+  let solicitudGemini;
+  const { fetchImpl, llamadas } = crearFetchMock(propuestaValida, (body) => {
+    solicitudGemini = body;
+  });
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const response = await handler(crearRequest({ modalidad: 'texto', texto: 'Quiero un fade bajo ondulado.' }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).propuesta, propuestaValida);
+  assert.equal(solicitudGemini.model, 'gemini-4-hydrogen');
+  assert.equal(solicitudGemini.store, false);
+  assert.equal(solicitudGemini.response_format.mime_type, 'application/json');
+  assert.equal(solicitudGemini.input[0].text.includes('Quiero un fade bajo ondulado.'), true);
+  assert.equal(
+    llamadas.some(({ url }) =>
+      url.pathname.includes('disenos_corte') ||
+      url.pathname.includes('hito3_confirmar_pago_simulado') ||
+      url.pathname.includes('hito3_sincronizar_diseno')),
+    false,
+  );
+  assert.deepEqual(
+    llamadas.map(({ url }) => url.pathname),
+    [
+      '/auth/v1/user',
+      '/rest/v1/rpc/hito3_obtener_mi_cliente',
+      '/rest/v1/rpc/hito3_obtener_mi_barberia',
+      '/rest/v1/estilos_base',
+      '/v1beta/interactions',
+    ],
+  );
+  const prompt = solicitudGemini.input[0].text;
+  assert.equal(prompt.includes('Cliente de prueba'), false);
+  assert.equal(prompt.includes('user-test-id'), false);
+  assert.equal(prompt.includes('session-test-token'), false);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), origen);
+});
+
+test('envía fotografía inline validada sin cargarla a Files API ni persistirla', async () => {
+  let solicitudGemini;
+  const { fetchImpl, llamadas } = crearFetchMock(propuestaValida, (body) => {
+    solicitudGemini = body;
+  });
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+  const response = await handler(crearRequest({
+    modalidad: 'fotografia',
+    texto: '',
+    archivo: { mimeType: 'image/jpeg', dataBase64: Buffer.from(bytes).toString('base64') },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(solicitudGemini.input[1].type, 'image');
+  assert.equal(solicitudGemini.input[1].mime_type, 'image/jpeg');
+  assert.equal(solicitudGemini.store, false);
+  assert.equal(llamadas.some(({ url }) => url.pathname.includes('/files')), false);
+});
+
+test('envía audio inline validado y rechaza solicitudes sin formato de audio reconocido', async () => {
+  let solicitudGemini;
+  const { fetchImpl } = crearFetchMock(propuestaValida, (body) => {
+    solicitudGemini = body;
+  });
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const bytes = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00]);
+  const response = await handler(crearRequest({
+    modalidad: 'audio',
+    texto: '',
+    archivo: { mimeType: 'audio/mpeg', dataBase64: Buffer.from(bytes).toString('base64') },
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(solicitudGemini.input[1].type, 'audio');
+  assert.equal(solicitudGemini.input[1].mime_type, 'audio/mp3');
+  assert.equal(
+    validarEntradaAsistente({
+      modalidad: 'audio',
+      texto: '',
+      archivo: { mimeType: 'audio/mpeg', dataBase64: Buffer.from('not audio').toString('base64') },
+    }),
+    null,
+  );
+});
+
+test('rechaza solicitudes sin sesión con HTTP 401 antes de invocar servicios', async () => {
+  let llamadas = 0;
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: async () => {
+      llamadas += 1;
+      throw new Error('No debe invocarse');
+    },
+  });
+  const response = await handler(new Request('https://proyecto.example/functions/v1/asistente', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origen },
+    body: '{}',
+  }));
+
+  assert.equal(response.status, 401);
+  assert.equal(llamadas, 0);
+});
+
+test('devuelve 401 ante un token inválido y responde OPTIONS sin cuerpo', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const fetchConTokenInvalido = async (input, init) => {
+    if (new URL(input).pathname === '/auth/v1/user') {
+      return new Response('{}', { status: 401 });
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({ ...config, fetchImpl: fetchConTokenInvalido });
+  const invalida = await handler(crearRequest({ modalidad: 'texto', texto: 'Corte clásico.' }));
+  assert.equal(invalida.status, 401);
+
+  const preflight = await handler(new Request('https://proyecto.example/functions/v1/asistente', {
+    method: 'OPTIONS',
+    headers: { Origin: origen },
+  }));
+  assert.equal(preflight.status, 204);
+  assert.equal(await preflight.text(), '');
+});
+
+test('bloquea respuestas mal formadas o con opciones no permitidas de Gemini', async () => {
+  const { fetchImpl } = crearFetchMock('esto no es JSON');
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const response = await handler(crearRequest({ modalidad: 'texto', texto: 'Un corte corto.' }));
+  assert.equal(response.status, 502);
+
+  const propuestaInventada = { ...propuestaValida, textura: 'Rizada artificial' };
+  const otroMock = crearFetchMock(propuestaInventada);
+  const otroHandler = createAsistenteHandler({ ...config, fetchImpl: otroMock.fetchImpl });
+  const otraRespuesta = await otroHandler(crearRequest({ modalidad: 'texto', texto: 'Un corte corto.' }));
+  assert.equal(otraRespuesta.status, 502);
+});
+
+test('rechaza formato, firma y longitud no válidos antes de llamar a Gemini', async () => {
+  const { fetchImpl, llamadas } = crearFetchMock();
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const response = await handler(crearRequest({
+    modalidad: 'fotografia',
+    texto: '',
+    archivo: { mimeType: 'image/jpeg', dataBase64: Buffer.from('archivo falso').toString('base64') },
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(llamadas.some(({ url }) => url.pathname === '/v1beta/interactions'), false);
+
+  const textoLargo = await handler(crearRequest({ modalidad: 'texto', texto: 'x'.repeat(2001) }));
+  assert.equal(textoLargo.status, 400);
+
+  const imagenExcedida = validarEntradaAsistente({
+    modalidad: 'fotografia',
+    texto: '',
+    archivo: {
+      mimeType: 'image/jpeg',
+      dataBase64: 'A'.repeat(Math.ceil((5 * 1024 * 1024) / 3) * 4 + 4),
+    },
+  });
+  assert.equal(imagenExcedida, null);
+});
+
+test('rechaza perfiles que no sean de cliente y orígenes no autorizados', async () => {
+  const fetchImpl = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: 'barberia-test' });
+    if (url.pathname === '/rest/v1/rpc/hito3_obtener_mi_cliente') {
+      return Response.json([{ id_cliente: 'cliente-test-id', nombre: 'Cliente de prueba' }]);
+    }
+    if (url.pathname === '/rest/v1/rpc/hito3_obtener_mi_barberia') {
+      return Response.json([{ id_barberia: 'barberia-test-id', nombre: 'Barbería de prueba' }]);
+    }
+    throw new Error('No debe invocarse');
+  };
+  const handler = createAsistenteHandler({ ...config, fetchImpl });
+  const cuentaBarberia = await handler(crearRequest({ modalidad: 'texto', texto: 'Corte clásico.' }));
+  assert.equal(cuentaBarberia.status, 403);
+
+  const origenNoPermitido = await handler(crearRequest(
+    { modalidad: 'texto', texto: 'Corte clásico.' },
+    { Origin: 'https://sitio-no-autorizado.example' },
+  ));
+  assert.equal(origenNoPermitido.status, 403);
+});

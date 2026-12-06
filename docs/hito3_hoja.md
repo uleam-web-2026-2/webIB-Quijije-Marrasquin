@@ -12,7 +12,7 @@
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Se reportaron pruebas con la cuenta cliente de Carlos y una cuenta independiente de prueba vinculada al perfil de barbería existente. No se publican correos ni identificadores. |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
 | Microfrontend de pago | Aplicación independiente en `modulo-pago/`, cargada dinámicamente por la aplicación principal. | Implementado; contrato aislado probado automáticamente, flujo remoto con persistencia, idempotencia SQL y rechazo reportados. No se hizo replay HTTP. URL pública y CORS de producción pendientes. |
-| Asistente | Futuro endpoint de Supabase Edge Function que utilizará Gemini. | Pendiente; no existe función ni endpoint. |
+| Asistente | Supabase Edge Function autenticada que usa Gemini para proponer campos desde texto, fotografía o audio. | Código y pruebas simuladas implementados; falta configurar secretos, desplegar y probar contra Gemini real. Ver §6 y `docs/hito3/asistente-ia.md`. |
 
 No usar una dirección local como URL de entrega. Antes de publicar, definir el dominio, configurar HTTPS, confirmar correo y preparar política de privacidad y metadatos Open Graph.
 
@@ -159,9 +159,13 @@ interface PagoRechazadoDetail {
 
 ## 6. El asistente con IA
 
-Se prevé un asistente para orientar la descripción/personalización de un corte mediante Gemini, invocado desde una Supabase Edge Function. La clave de Gemini permanecerá en secretos del servidor; nunca se incluirá en el frontend, el repositorio ni los registros.
+El apartado **Asistente con IA** del formulario permite solicitar una propuesta mediante texto libre, fotografía JPEG/PNG/WebP o un archivo de audio describiendo el corte. `supabase/functions/asistente/` valida la sesión contra Auth, exige un perfil cliente mediante la RPC de lectura `hito3_obtener_mi_cliente()`, consulta nombres de estilos reales en `estilos_base`, valida los archivos por tamaño, MIME y firma, y solicita salida JSON estructurada al modelo estable `gemini-4-hydrogen`. La función valida cada campo contra el catálogo actual y las enumeraciones del formulario; un valor desconocido o respuesta inválida se rechaza.
 
-No existe actualmente la Edge Function, la integración Gemini ni una interfaz de asistente. Quedan pendientes el contrato de solicitud/respuesta, límites, privacidad y retención, manejo de errores, controles de uso y pruebas. El asistente no debe crear ni cambiar datos de negocio sin confirmación explícita del cliente.
+La función solo genera sugerencias: no ejecuta escrituras de diseños ni carga medios a Files API, Storage o una tabla. La aplicación conserva el resultado temporal en memoria; los controles **Aplicar a los campos** y **Descartar** exigen decisión humana. Tras aplicar, los campos siguen editables y el borrador asistido no se persiste automáticamente en IndexedDB/sessionStorage; se guardará únicamente por los controles de guardado existentes. La modalidad asistida requiere conexión y una sesión de cliente validada. Si falla, la edición/guardado manual queda disponible.
+
+La petición a Interactions API usa `store: false` y medios inline. Esto evita pedir estado conversacional almacenado, pero no garantiza retención cero ni sustituye los términos del proveedor. El aviso visible en la aplicación identifica texto, fotografía/audio y nombres de estilos transmitidos, la finalidad, las precauciones y la diferencia entre niveles gratuito y de pago documentada por Google. No enviar información sensible; verificar nivel y términos antes de producción.
+
+La implementación está preparada localmente. Las pruebas automatizadas cubren contrato, opciones del formulario, sesión ausente, entradas text/image/audio, tipo/tamaño/firma y respuestas inválidas usando servicios simulados; no prueban una llamada real. Pendientes: configurar `GEMINI_API_KEY` y `ASISTENTE_ALLOWED_ORIGINS` en Supabase, desplegar con `verify_jwt`, probar las tres modalidades con una cuenta autorizada y revisar configuración de facturación/cuotas. Ver [`asistente-ia.md`](./hito3/asistente-ia.md).
 
 ## 7. El embudo
 
@@ -187,7 +191,7 @@ El flujo de producto que se desea medir es:
 | Operación offline con IndexedDB, sync y conflictos | Parcial: IndexedDB, borradores por cuenta, cola, mensajes y protección de versión implementados. 001/002 se reportaron aplicadas; sincronización remota y conflictos reales requieren pruebas autorizadas. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript e integración compilados localmente; flujo remoto, persistencia, idempotencia SQL y rechazo reportados. Replay HTTP, URL pública y CORS Render pendientes; contrato oficial en §5. |
 | Aplicación instalable | Parcial: manifest, iconos, Service Worker y evidencia S13 existen; producción HTTPS requiere verificación. |
-| Gemini mediante Edge Function | Pendiente; decisión documentada en §6. |
+| Gemini mediante Edge Function | Parcial: función, UI y pruebas simuladas implementadas; secretos, despliegue y verificación real pendientes. |
 | Decisiones técnicas | Parcial: decisiones de preparación en [`decisiones.md`](./decisiones.md); las que dependen de implementación/usuarios quedan pendientes. |
 | Navegación por teclado y lector de pantalla | Parcial: hay semántica y soporte de foco; falta validación actual manual. |
 | Auditoría automatizada inicial de accesibilidad | Realizada antes de las correcciones: cero violaciones, 41 reglas aprobadas y una comprobación de contraste incompleta. Ver [`accesibilidad/INFORME-ANTES.md`](./hito3/accesibilidad/INFORME-ANTES.md). |

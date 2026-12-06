@@ -1,0 +1,2 @@
+[functions.asistente]
+verify_jwt = true
