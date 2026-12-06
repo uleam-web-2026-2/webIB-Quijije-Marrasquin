@@ -94,6 +94,11 @@ export class ModuloPago extends LitElement {
   private procesarSimulacion(event: Event): void {
     event.preventDefault();
 
+    const digitosTarjeta = this.tarjetaInput.replace(/\D/g, '');
+    this.tarjetaInput = '';
+    this.vencimientoInput = '';
+    this.cvvInput = '';
+
     if (!this.elegible || !this.pedido.trim()) {
       this.emitirRechazo('servicio_no_elegible', 'El envío no es elegible para pago simulado.');
       return;
@@ -103,11 +108,6 @@ export class ModuloPago extends LitElement {
       this.emitirRechazo('monto_invalido', 'El monto del servicio debe ser mayor que cero.');
       return;
     }
-
-    const digitosTarjeta = this.tarjetaInput.replace(/\D/g, '');
-    this.tarjetaInput = '';
-    this.vencimientoInput = '';
-    this.cvvInput = '';
 
     if (digitosTarjeta === TARJETA_RECHAZADA) {
       this.emitirRechazo('tarjeta_rechazada', 'Pago simulado rechazado para la tarjeta de prueba.');
