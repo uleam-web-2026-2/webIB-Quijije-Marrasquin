@@ -66,9 +66,9 @@ Antes de ejecutar migraciones, ejecutar desde Supabase SQL Editor:
 | Estado visual sin conexión | Comprobado: la aplicación mostró el aviso offline y la fecha del catálogo almacenado. En esta automatización `navigator.onLine` continuó `true` pese a que las solicitudes de red fallaron; el estado se actualizó a partir del resultado real de las solicitudes. |
 | Exclusión de respuestas privadas en Cache Storage | Comprobado en las cachés del Service Worker: no se encontraron rutas de Auth, diseños ni envíos. |
 | Recuperación de conexión | Comprobada al devolver la conectividad del navegador y recargar: la página y el catálogo volvieron a cargar en producción. |
-| Migración de diseños locales heredados | No ejercitada: el perfil de navegador de prueba no tenía diseños previos en `localStorage`; el código conserva el origen y verifica lectura. |
-| Encolado y recuperación tras recarga | Pendiente: requiere cuenta cliente real previamente validada. |
-| Sincronización, pérdida de respuesta e idempotencia en Supabase | Pendiente: requiere aplicar migraciones 001/002 y cuenta de prueba autorizada. |
-| Conflicto simultáneo y aislamiento entre usuarios | Pendiente: requiere dos sesiones/cuentas reales y migración 002. |
+| Migración de diseños locales heredados | Comprobada de nuevo en preview aislado (`4175`) con un único diseño sintético: se leyó de vuelta idéntico desde IndexedDB, permaneció en `localStorage` y no apareció el aviso de migración. Tras recargar con el navegador offline, la aplicación abrió desde Service Worker y el diseño siguió visible. Se eliminaron solo el registro y la clave sintéticos de esta prueba. No prueba sincronización con Supabase. |
+| Encolado y recuperación tras recarga | Pendiente: requiere cuenta cliente real previamente validada. En la comprobación del 6 de diciembre de 2026, la página disponible mostraba el formulario de inicio de sesión; no se creó ni encoló un diseño remoto. |
+| Sincronización, pérdida de respuesta e idempotencia en Supabase | Pendiente: 001/002 se reportaron aplicadas; requiere una sesión autenticada de cliente y un diseño de prueba autorizado. La confirmación del RPC no se ejecutó en esta comprobación y no se modificaron registros remotos. |
+| Conflicto simultáneo y aislamiento entre usuarios | Pendiente: 002 se reportó aplicada; requiere dos sesiones autenticadas y diseños de prueba autorizados. No se modificaron diseños remotos ni se simuló el resultado. |
 
-No se inventan cuentas, escrituras remotas, resultados ni datos de participantes. Las pruebas que dependen de migraciones no aplicadas no se reportan como exitosas.
+No se inventan cuentas, escrituras remotas, resultados ni datos de participantes. Aunque 001/002 se reportaron aplicadas, las pruebas que requieren una sesión autenticada no se reportan como exitosas mientras no se hayan ejecutado con una cuenta autorizada.

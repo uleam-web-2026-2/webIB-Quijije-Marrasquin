@@ -95,7 +95,7 @@ Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen
 - `store: false`, respuesta estructurada y ausencia de endpoints de escritura/almacenamiento de archivos.
 - Aplicación de propuesta sobre una copia de características, preservando cliente, nombre y campos existentes que la IA no propuso.
 
-La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Despliegue, CORS remoto, autenticación obligatoria y una propuesta real autenticada de texto se verificaron; imagen y audio reales siguen pendientes. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
+La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Despliegue, CORS remoto, autenticación obligatoria y una propuesta real autenticada de texto se verificaron; imagen y audio reales siguen pendientes. En la revisión del 6 de diciembre de 2026, la sesión de navegador disponible estaba cerrada y el asistente solicitó iniciar sesión; por ello no se repitieron llamadas reales ni se guardó una propuesta durante esa revisión. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
 
 ## Verificación de migración offline
 
