@@ -52,9 +52,9 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
-* **Migraciones:** 001, 002 y 003 se reportaron aplicadas manualmente en Supabase. La migración correctiva 004 está preparada, pero pendiente de ejecución manual; no volver a ejecutar 001, 002 ni 003.
-* **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El envío y la respuesta requieren aplicar 004 para corregir la ambigüedad SQLSTATE 42702 en las RPC de 001; la confirmación de pago usa `hito3_confirmar_pago_simulado` de 003. No afirmar que un pago quedó confirmado hasta completar la prueba autorizada en Supabase.
+* **Migraciones:** 001, 002 y 003 se reportaron aplicadas manualmente; la 004 correctiva también se reportó aplicada. No volver a ejecutar estas migraciones.
+* **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El responsable reportó el flujo de envío, aceptación y pago con BIENVENIDA10 en Supabase: costo simulado USD 10.00 y USD 9.00 confirmados. También reportó idempotencia verificada en SQL con `ROLLBACK` y rechazo correcto sin modificar el pago del envío. No se repitió la solicitud idempotente por HTTP.
 * **Publicación:** la URL pública del módulo y CORS de producción siguen pendientes. Configura `VITE_MODULO_PAGO_URL` con la URL HTTPS de `modulo-pago.js` en el build de producción.
 
 ## 🔎 Estado de validación
-El contrato del microfrontend cuenta con pruebas automatizadas independientes. Las pruebas remotas del pago, sincronización offline y conflictos requieren aplicar las migraciones correctivas pendientes y usar cuentas autorizadas. El asistente Gemini sigue pendiente.
+El contrato del microfrontend cuenta con pruebas automatizadas independientes. El rechazo se probó manualmente con datos ficticios; la repetición idempotente se comprobó en SQL dentro de una transacción con `ROLLBACK`, no por HTTP. Las pruebas de sincronización offline requieren cuentas autorizadas. El asistente Gemini sigue pendiente.
