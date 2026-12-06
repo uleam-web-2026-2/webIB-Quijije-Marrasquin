@@ -72,7 +72,7 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 
 Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
 
-La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La prueba Gemini autenticada desde el dominio público queda pendiente: la app de Render tiene una `VITE_SUPABASE_PUBLISHABLE_KEY` inválida y no logra autenticar ni consultar los catálogos.
+La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La clave pública de Supabase en el bundle ya coincide con la configuración local y los catálogos públicos cargan; la nueva prueba Gemini autenticada queda pendiente porque el navegador actual no tiene una sesión cliente autorizada.
 
 ### Pruebas reales en navegador (6 de diciembre de 2026)
 
@@ -86,6 +86,15 @@ Con una sesión cliente autenticada y contenido sintético se verificó:
 La aplicación de propuestas de imagen/audio no se probó porque se revisaron y descartaron. No se usaron imágenes ni voces de personas reales. Las capturas muestran solo la región del asistente o la fila sintética guardada; no incluyen la cuenta ni datos de pago. La cuota y el tratamiento del proveedor no se verifican con estas pruebas.
 
 El código de diagnóstico no registra prompts, archivos, mensajes brutos del proveedor ni claves. La prueba anterior del texto `corte cr7` también produjo una propuesta; no se modificaron el modelo, la API key ni la integración durante estas comprobaciones.
+
+### Verificación de producción en esta revisión
+
+Desde el origen público, el preflight de `asistente` respondió HTTP 204 con el
+CORS esperado; un POST sin sesión respondió HTTP 401. El navegador no tenía una
+sesión Auth de cliente, así que Gemini no se invocó y no se probaron texto,
+fotografía, audio, aplicación ni guardado en esta revisión. La interfaz mostró
+el estado que requiere inicio de sesión y mantuvo disponible el formulario
+manual. No se consultó ni imprimió ningún secreto.
 
 ## Pruebas automatizadas
 

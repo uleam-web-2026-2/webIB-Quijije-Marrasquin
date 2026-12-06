@@ -1,11 +1,11 @@
 # Protocolo de pruebas con participantes — Corte Ideal
 
-**Estado:** plantilla preparada; no se ha reclutado ni observado a ninguna
-persona. Publicar esta versión antes de invitar participantes. La rúbrica
-original y sus anexos A/B no se encuentran en el repositorio; por eso las
-plantillas de abajo no afirman reproducir su formato exacto. Obtener y cotejar
-esa fuente —especialmente el texto validado del SUS— antes de administrar el
-cuestionario o declarar cumplimiento literal.
+**Estado:** plantilla de trabajo publicada antes de cualquier prueba con
+participantes; no se ha reclutado ni observado a ninguna persona. La rúbrica
+original y sus anexos A/B no se encuentran en el repositorio; por eso este
+guion no afirma reproducir su formato exacto. Obtener y cotejar esa fuente
+—especialmente el texto validado del SUS— antes de administrar el cuestionario
+o declarar cumplimiento literal.
 
 ## Alcance y protección de datos
 

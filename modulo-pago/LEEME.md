@@ -43,10 +43,12 @@ Los sitios estáticos independientes están publicados con HTTPS:
 
 `render.yaml` fija `VITE_MODULO_PAGO_URL` al recurso JavaScript anterior y
 permite CORS únicamente desde `https://corte-ideal.onrender.com`. La respuesta
-del archivo debe incluir `Access-Control-Allow-Origin` con ese origen; cada
-cambio de dominio requiere actualizar el Blueprint y volver a compilar la app
-principal. La publicación revisada aún no enviaba esa cabecera; confirmar el
-resultado después de sincronizar el Blueprint o actualizar el Static Site en
-Render; el commit `d2d0d0d` no propagó la regla al servicio desplegado. No se trata de una
-pasarela ni de un cobro real. El módulo necesita conexión y queda fuera de las
-cachés offline.
+publicada incluye `Access-Control-Allow-Origin` con ese origen; se verificaron
+un `fetch` y la importación real del módulo desde la app. Cada cambio de dominio
+requiere actualizar el Blueprint y volver a compilar la app principal.
+
+La demo pública independiente se probó con las tarjetas exclusivamente
+ficticias de esta guía: emitió los eventos de aprobación/rechazo, aplicó el
+descuento BIENVENIDA10 y limpió los campos. La demo no llama a la RPC ni
+confirma pagos en Supabase. El módulo necesita conexión y queda fuera de las
+cachés offline; una aprobación visual no es un cobro real.
