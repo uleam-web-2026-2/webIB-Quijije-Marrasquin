@@ -81,7 +81,10 @@ function esEnvioDiseno(valor: unknown): valor is EnvioDiseno {
     (typeof valor.respuesta === 'string' || valor.respuesta === null) &&
     esJson(valor.copia_diseno) &&
     (typeof valor.costo_servicio === 'number' || valor.costo_servicio === null) &&
-    esEstadoPago(valor.estado_pago);
+    esEstadoPago(valor.estado_pago) &&
+    (typeof valor.monto_pagado === 'number' || valor.monto_pagado === null) &&
+    (typeof valor.cupon_aplicado === 'string' || valor.cupon_aplicado === null) &&
+    (typeof valor.referencia_pago === 'string' || valor.referencia_pago === null);
 }
 
 function primerResultadoRpc<T>(
@@ -136,7 +139,7 @@ export async function obtenerBarberiasDisponibles(): Promise<Barberia[]> {
 export async function obtenerEnviosCliente(): Promise<EnvioDiseno[]> {
   const { data, error } = await supabase
     .from('envios_diseno')
-    .select('id_envio, id_diseno, id_barberia, fecha_envio, estado_envio, respuesta, copia_diseno, costo_servicio, estado_pago')
+    .select('id_envio, id_diseno, id_barberia, fecha_envio, estado_envio, respuesta, copia_diseno, costo_servicio, estado_pago, monto_pagado, cupon_aplicado, referencia_pago')
     .order('fecha_envio', { ascending: false })
     .returns<EnvioDiseno[]>();
 
@@ -147,7 +150,7 @@ export async function obtenerEnviosCliente(): Promise<EnvioDiseno[]> {
 export async function obtenerEnviosBarberia(): Promise<EnvioBarberia[]> {
   const { data, error } = await supabase
     .from('envios_diseno')
-    .select('id_envio, id_diseno, id_barberia, fecha_envio, estado_envio, respuesta, copia_diseno, costo_servicio, estado_pago, disenos_corte!inner(id_diseno, id_cliente, nombre_diseno, id_estilo, tipo_degradado, longitud_superior, textura, diseno_lateral, terminacion_nuca, estilo_barba, observaciones, clientes(nombre))')
+    .select('id_envio, id_diseno, id_barberia, fecha_envio, estado_envio, respuesta, copia_diseno, costo_servicio, estado_pago, monto_pagado, cupon_aplicado, referencia_pago, disenos_corte!inner(id_diseno, id_cliente, nombre_diseno, id_estilo, tipo_degradado, longitud_superior, textura, diseno_lateral, terminacion_nuca, estilo_barba, observaciones, clientes(nombre))')
     .order('fecha_envio', { ascending: false })
     .returns<EnvioBarberia[]>();
 
@@ -192,5 +195,27 @@ export async function responderEnvioBarberia(
     'Supabase devolvió una respuesta de envío con formato no válido.',
   );
   if (!envio) throw new Error('Supabase no devolvió la respuesta del envío.');
+  return envio;
+}
+
+export async function confirmarPagoSimulado(
+  idEnvio: string,
+  referencia: string,
+  cupon: string | null,
+): Promise<EnvioDiseno> {
+  const { data, error } = await supabase
+    .rpc('hito3_confirmar_pago_simulado', {
+      p_id_envio: idEnvio,
+      p_referencia_pago: referencia,
+      p_cupon: cupon,
+    });
+
+  if (error) throw error;
+  const envio = primerResultadoRpc(
+    data,
+    esEnvioDiseno,
+    'Supabase devolvió un pago con formato no válido.',
+  );
+  if (!envio) throw new Error('Supabase no devolvió el envío con el pago confirmado.');
   return envio;
 }

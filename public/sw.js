@@ -1,4 +1,4 @@
-const CACHE_NAME = 'corte-ideal-v3';
+const CACHE_NAME = 'corte-ideal-v4';
 const DATA_CACHE_NAME = 'corte-ideal-data-v1';
 const STATIC_PREFIX = '/assets/';
 const PUBLIC_API_ORIGIN = '__CORTE_IDEAL_SUPABASE_ORIGIN__';
@@ -66,6 +66,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  if (
+    url.pathname === '/modulo-pago.js' ||
+    url.pathname.startsWith('/modulo-pago/')
+  ) {
+    return;
+  }
 
   if (url.origin === self.location.origin && url.pathname.startsWith(STATIC_PREFIX)) {
     event.respondWith((async () => {
