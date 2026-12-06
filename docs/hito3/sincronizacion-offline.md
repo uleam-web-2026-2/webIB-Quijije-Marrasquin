@@ -52,6 +52,13 @@ Al reaplicar, se detectó además un `DataCloneError` de IndexedDB: el objeto `d
 
 **Prueba offline adicional:** con la conexión del navegador desactivada se guardó el diseño sintético `QA Offline Pending 2026-12-06`. La interfaz lo mostró en la cola local como pendiente y aclaró que Supabase aún no lo había confirmado. Al restablecer la conexión, Supabase confirmó una operación y la fila quedó `Sincronizado con Supabase`.
 
+**Revalidación de producción (6 de diciembre de 2026):** en la aplicación
+publicada, `QA Offline Prod 2026-12-06 12-10` quedó en la cola como
+`Pendiente de sincronización` mientras el navegador estaba desconectado. Al
+restablecer la conexión, la interfaz informó `1 operación(es) confirmada(s) por
+Supabase`, la fila pasó a `Sincronizado con Supabase` y la cola quedó vacía.
+El diseño y sus campos son sintéticos; no se modificaron diseños existentes.
+
 ## Service Worker y catálogo
 
 Se conserva `public/sw.js`: Cache First para `/assets/`, Network First para navegación y caché específica del catálogo público de estilos. Solo se cachea la respuesta pública que coincide con la ruta/consulta de estilos; Auth, diseños, envíos y otras respuestas privadas no entran en Cache Storage. La activación limpia versiones antiguas de Cache Storage, no IndexedDB.

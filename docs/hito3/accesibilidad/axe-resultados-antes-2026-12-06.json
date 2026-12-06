@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-06",
+  "url": "https://corte-ideal.onrender.com/",
+  "axeCore": "4.10.3",
+  "condition": "Authenticated production session; synthetic test records; before CSS/heading fixes",
+  "views": [
+    {
+      "name": "desktop",
+      "innerWidth": 1280,
+      "clientWidth": 1261,
+      "scrollWidth": 1261,
+      "passes": 47,
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "selector": "#disenos-supabase > .cabecera-seccion > div > .etiqueta",
+          "contrast": "3.84:1",
+          "expected": "4.5:1"
+        },
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "selector": "#envio article > h4",
+          "description": "Heading level 4 follows the section heading level 2"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "name": "390px",
+      "innerWidth": 390,
+      "clientWidth": 371,
+      "scrollWidth": 371,
+      "passes": 47,
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "selector": "#disenos-supabase > .cabecera-seccion > div > .etiqueta",
+          "contrast": "3.84:1",
+          "expected": "4.5:1"
+        },
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "selector": "#envio article > h4",
+          "description": "Heading level 4 follows the section heading level 2"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "name": "zoom-200",
+      "innerWidth": 640,
+      "clientWidth": 621,
+      "scrollWidth": 707,
+      "passes": 47,
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "selector": "#disenos-supabase > .cabecera-seccion > div > .etiqueta",
+          "contrast": "3.84:1",
+          "expected": "4.5:1"
+        },
+        {
+          "id": "heading-order",
+          "impact": "moderate",
+          "selector": "#envio article > h4",
+          "description": "Heading level 4 follows the section heading level 2"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "nodes": 3
+        }
+      ]
+    }
+  ]
+}

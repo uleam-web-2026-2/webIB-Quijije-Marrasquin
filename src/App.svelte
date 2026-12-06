@@ -2494,7 +2494,7 @@
             {@const disenoEnviado = disenosSupabase.find((diseno) => diseno.id_diseno === envio.id_diseno)}
             {@const barberiaEnviada = barberiasSupabase.find((barberia) => barberia.id_barberia === envio.id_barberia)}
             <article class="tarjeta" aria-labelledby={`envio-remoto-${envio.id_envio}`}>
-              <h4 id={`envio-remoto-${envio.id_envio}`}>{disenoEnviado?.nombre_diseno ?? 'Diseño enviado'}</h4>
+              <h3 id={`envio-remoto-${envio.id_envio}`}>{disenoEnviado?.nombre_diseno ?? 'Diseño enviado'}</h3>
               <p><strong>Barbería:</strong> {barberiaEnviada?.nombre ?? 'No disponible'}</p>
               <p><strong>Estado del envío:</strong> {envio.estado_envio}</p>
               <p><strong>Respuesta:</strong> {envio.respuesta ?? 'Pendiente de respuesta'}</p>

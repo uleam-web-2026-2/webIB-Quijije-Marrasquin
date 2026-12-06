@@ -50,6 +50,7 @@ select {
 
 .lamina {
   max-width: 1120px;
+  min-width: 0;
   margin: 0 auto;
   padding-bottom: 32px;
 }
@@ -58,6 +59,12 @@ select {
   display: grid;
   gap: 16px;
   padding: 16px;
+}
+
+.contenido > *,
+.contenido .tarjeta,
+.contenido .portada {
+  min-width: 0;
 }
 
 .cabecera {
@@ -137,11 +144,17 @@ select {
 
 .portada .etiqueta,
 #disenos .etiqueta,
+#disenos-supabase .etiqueta,
 #barberias .etiqueta,
 #envio .etiqueta,
 #panel-barberia .etiqueta,
 section.formulario-diseno .etiqueta {
   color: #9f6c2e;
+}
+
+#envio article > h3 {
+  margin: 1.33em 0;
+  font-size: 1rem;
 }
 
 .portada h1 {
@@ -356,6 +369,12 @@ td a {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 0.8rem;
+}
+
+@media screen and (max-width: 700px) {
+  .apartados-privacidad {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .apartados-privacidad > section {

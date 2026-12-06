@@ -22,11 +22,10 @@ manual de PWA, sincronización de diseños autenticados ni escritura en Supabase
 La demo independiente de pago aceptó y rechazó tarjetas ficticias y limpió los
 campos; no confirmó un pago real ni llamó a la RPC de Supabase.
 
-La sesión de producción disponible no tiene una sesión Auth. Por eso no se
-ejecutaron registro, inicio de sesión, Gemini autenticado, guardado de diseños,
-envíos, pago integrado ni sincronización autenticada. El preflight de la
-función `asistente` respondió 204 y un POST sin sesión respondió 401. No se
-leyó `GEMINI_API_KEY` ni se invocó Gemini sin autenticación.
+La sesión descrita en la comprobación inicial no tenía Auth. La revalidación
+posterior con una sesión cliente autorizada se realizó el 6 de diciembre de
+2026; los flujos funcionales y los límites de esa prueba están documentados en
+[`accesibilidad/INFORME-VALIDACION-2026-12-06.md`](./accesibilidad/INFORME-VALIDACION-2026-12-06.md).
 
 ## Despliegue
 
@@ -96,13 +95,12 @@ por sí solo la entrega del correo. No se creó una cuenta de prueba de producci
   siguieron disponibles. No había sesión Auth, por lo que no se intentó
   sincronizar ningún diseño.
 
-La confirmación obligatoria de correo y las URLs de Auth fueron verificadas en
-una revisión previa del Dashboard; en esta comprobación no se creó una cuenta
-ni se probó la entrega de correo. La aplicación no tiene una sesión autorizada
-en el navegador actual. No aceptar el consentimiento de analítica en nombre
-de una persona. La rúbrica original y los anexos A/B no se encuentran en el
-repositorio, por lo que no se afirma que los nombres de eventos o el formato
-del guion coincidan literalmente con ellos.
+La confirmación obligatoria de correo y las URLs de Auth se verificaron en una
+revisión previa del Dashboard. No se creó una cuenta nueva ni se probó la
+entrega de correo durante la revalidación del 6 de diciembre. El consentimiento
+de analítica permaneció sin otorgar. La rúbrica original y los anexos A/B no se
+encuentran en el repositorio, por lo que no se afirma que los nombres de
+eventos o el formato del guion coincidan literalmente con ellos.
 
 ## Open Graph y analítica
 
@@ -161,10 +159,10 @@ publicar datos personales. Las filas históricas conservan origen
 - Revisar Open Graph con `og:title`, `og:description` y `og:image`.
 - Abrir `/?ref=prueba` en una ventana sin sesión y verificar el marcador visible
   `data-cupon="BIENVENIDA10"`; repetir `/?ref=tiktok` para el origen de campaña.
-- Con una cuenta autorizada, confirmar el enlace de correo y probar registro,
-  inicio de sesión, Gemini autenticado, guardado/sincronización y el pago
-  integrado. La confirmación obligatoria está habilitada; estos flujos no se
-  ejecutaron en esta comprobación porque el navegador no tenía sesión Auth.
+- Con una cuenta autorizada, confirmar el enlace de correo y probar registro.
+  En la revalidación del 6 de diciembre se comprobó Gemini de texto, guardado
+  explícito, envío de un diseño sintético y sincronización offline autenticada;
+  el pago del nuevo envío requiere una respuesta real de la barbería.
 - Con DevTools, comprobar que no se solicita `gtag/js` antes del consentimiento
   y, solo tras consentimiento otorgado por una persona, validar los eventos
   personalizados contra la rúbrica fuente. No se generaron eventos reales de
