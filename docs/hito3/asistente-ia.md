@@ -72,7 +72,20 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 
 Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
 
-La función `asistente` se desplegó con `verify_jwt = true`. Se verificó CORS (`OPTIONS` HTTP 204 para `http://127.0.0.1:4173`) y rechazo sin sesión (POST HTTP 401). Los nombres de los secretos requeridos existen en Supabase, pero sus valores no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. En la prueba autenticada posterior, el texto `corte cr7` produjo una propuesta y se mostraron las acciones **Aplicar a los campos** y **Descartar**. Las pruebas reales de fotografía y audio siguen pendientes. El código de diagnóstico no registra prompts, archivos, mensajes brutos del proveedor ni claves.
+La función `asistente` se desplegó con `verify_jwt = true`. Se verificó CORS (`OPTIONS` HTTP 204 para `http://127.0.0.1:4173`) y rechazo sin sesión (POST HTTP 401). Los nombres de los secretos requeridos existen en Supabase, pero sus valores no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó.
+
+### Pruebas reales en navegador (6 de diciembre de 2026)
+
+Con una sesión cliente autenticada y contenido sintético se verificó:
+
+- **Texto:** Gemini generó una propuesta estructurada. Antes de aplicarla, la interfaz indicó que aún no se había aplicado ni guardado. Se aplicó, se editó manualmente el campo de observaciones y se guardó explícitamente en Supabase el diseño `QA Gemini texto 2026-12-06`; la interfaz confirmó el estado `Personalizado` y sincronizado.
+- **Fotografía:** se adjuntó una ilustración sintética PNG. Se recibieron ocho campos con opciones disponibles del formulario. No se aplicó ni guardó la propuesta; el conteo de filas visibles de la vista permaneció en 17 antes y después.
+- **Audio:** se adjuntó un WAV de voz sintetizada con una descripción de corte. Se recibieron siete campos válidos. Tampoco se aplicó ni guardó la propuesta; el conteo de filas visibles permaneció en 17 antes y después.
+- **Respaldo manual:** al desconectar el navegador, el asistente mostró que requiere conexión y el formulario manual siguió disponible; se verificó por separado el guardado local offline.
+
+La aplicación de propuestas de imagen/audio no se probó porque se revisaron y descartaron. No se usaron imágenes ni voces de personas reales. Las capturas muestran solo la región del asistente o la fila sintética guardada; no incluyen la cuenta ni datos de pago. La cuota y el tratamiento del proveedor no se verifican con estas pruebas.
+
+El código de diagnóstico no registra prompts, archivos, mensajes brutos del proveedor ni claves. La prueba anterior del texto `corte cr7` también produjo una propuesta; no se modificaron el modelo, la API key ni la integración durante estas comprobaciones.
 
 ## Pruebas automatizadas
 
@@ -95,18 +108,15 @@ Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen
 - `store: false`, respuesta estructurada y ausencia de endpoints de escritura/almacenamiento de archivos.
 - Aplicación de propuesta sobre una copia de características, preservando cliente, nombre y campos existentes que la IA no propuso.
 
-La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Despliegue, CORS remoto, autenticación obligatoria y una propuesta real autenticada de texto se verificaron; imagen y audio reales siguen pendientes. El 6 de diciembre de 2026, aunque el responsable indicó que ya había iniciado sesión, las páginas `4173` accesibles en el navegador seguían mostrando el formulario de inicio de sesión y el asistente indicaba que requería una cuenta cliente, incluso después de recargar. No se repitieron llamadas reales ni se guardó una propuesta durante esta revisión. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
+La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Las tres modalidades se probaron con la sesión autenticada; solo la propuesta textual se aplicó, modificó y guardó. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
 
 ## Verificación de migración offline
 
-Se abrió el build de preview en `http://127.0.0.1:4175` y se cargó un único diseño sintético en el `localStorage` de ese origen aislado. Tras recargar, el diseño seguía en `localStorage`, se encontró una copia idéntica en IndexedDB (`corte-ideal-offline`, almacén `disenos`, ámbito `dispositivo`) y no apareció el aviso de fallo de migración. Con la página bajo modo offline del navegador, la aplicación se recargó desde el Service Worker y el diseño siguió visible; las peticiones remotas fallaron como se esperaba mientras no había conexión. Después se eliminó únicamente ese registro sintético de prueba y su clave local. Esta comprobación valida la copia local y la carga del shell con caché; no valida sincronización offline con Supabase ni conflictos remotos.
+Se abrió el build de preview en `http://127.0.0.1:4175` y se cargó un único diseño sintético en el `localStorage` de ese origen aislado. Tras recargar, el diseño seguía en `localStorage`, se encontró una copia idéntica en IndexedDB (`corte-ideal-offline`, almacén `disenos`, ámbito `dispositivo`) y no apareció el aviso de fallo de migración. Con la página bajo modo offline del navegador, la aplicación se recargó desde el Service Worker y el diseño siguió visible; las peticiones remotas fallaron como se esperaba mientras no había conexión. Después se eliminó únicamente ese registro sintético de prueba y su clave local. En la sesión autenticada de `4173`, una recarga posterior no mostró alertas de IndexedDB, `DataCloneError` ni migración. La prueba aislada valida la copia local y la carga del shell con caché; no valida por sí sola sincronización offline con Supabase ni conflictos remotos.
 
-## Evidencias a recopilar después del despliegue
+## Evidencias disponibles y pendientes
 
-1. `asistente-texto-propuesta.png`: entrada de texto y propuesta revisada.
-2. `asistente-fotografia-propuesta.png`: fotografía de referencia y campos sugeridos.
-3. `asistente-audio-propuesta.png`: audio y campos sugeridos.
-4. `asistente-aplicar-y-guardar.png`: propuesta aplicada, cambios manuales y guardado explícito.
-5. `asistente-fallo-y-modo-manual.png`: función temporalmente indisponible y formulario manual disponible.
+1. `capturas/asistente-fotografia-propuesta.png`: captura real de la propuesta desde una ilustración sintética.
+2. `capturas/asistente-audio-propuesta.png`: captura real de la propuesta desde voz sintetizada.
 
-`capturas/acceso-cliente-listo.png` documenta que la página local quedó en el formulario de inicio de sesión para el cliente; no evidencia una prueba del asistente. Las capturas de propuestas de texto, fotografía, audio, aplicación/guardado y modo manual siguen pendientes. No fotografiar tokens, credenciales, rostro/datos personales no autorizados ni contenido real de usuarios.
+La generación, aplicación, edición y guardado de la propuesta textual se comprobaron en la sesión real, pero no hay una captura válida de ese resultado. Los archivos `asistente-texto-guardado.png`, `sincronizacion-offline-pendiente.png` y `sincronizacion-offline-confirmada.png` no contenían capturas legibles y se retiraron; esas evidencias deben volver a capturarse desde la aplicación. La sincronización offline sí se confirmó en la interfaz, mientras que la resolución del conflicto sigue pendiente por HTTP 504. `capturas/acceso-cliente-listo.png` solo documenta la pantalla de acceso, no una sesión autenticada. No fotografiar tokens, credenciales, rostro/datos personales no autorizados ni contenido real de usuarios.

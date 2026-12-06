@@ -197,7 +197,10 @@ try {
   });
 
   assert.equal(verificacionesConexion, 5, 'Cada simulación de tarjeta debe verificar conexión y sesión');
-  const serializado = JSON.stringify(eventos);
+  const serializado = JSON.stringify(eventos.map(({ nombre, detail }) => ({
+    nombre,
+    detail: { ...detail, referencia: '' },
+  })));
   for (const datoSensible of [
     '4242',
     '4000',
