@@ -1,0 +1,30 @@
+﻿<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prueba aislada — modulo-pago</title>
+  </head>
+  <body>
+    <main style="font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem;">
+      <h1>Simulación aislada de &lt;modulo-pago&gt;</h1>
+      <p>Prueba independiente del contrato Hito 3 (cupón <code>BIENVENIDA10</code> = 10 % de descuento).</p>
+
+      <modulo-pago pedido="envio-demo-001" monto="25" cupon="BIENVENIDA10"></modulo-pago>
+
+      <h2>Último evento emitido</h2>
+      <pre id="salida-evento" style="background:#f1f5f9; padding:0.75rem; border-radius:6px; overflow:auto;">Esperando acción...</pre>
+    </main>
+
+    <script type="module" src="/src/modulo-pago.ts"></script>
+    <script type="module">
+      const salida = document.getElementById('salida-evento');
+      document.addEventListener('pago-completado', (e) => {
+        salida.textContent = 'pago-completado:\n' + JSON.stringify(e.detail, null, 2);
+      });
+      document.addEventListener('pago-rechazado', (e) => {
+        salida.textContent = 'pago-rechazado:\n' + JSON.stringify(e.detail, null, 2);
+      });
+    </script>
+  </body>
+</html>
