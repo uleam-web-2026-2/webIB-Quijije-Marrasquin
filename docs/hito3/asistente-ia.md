@@ -120,7 +120,7 @@ Fuentes oficiales consultadas:
 - [Códigos HTTP de Supabase Edge Functions](https://supabase.com/docs/guides/functions/status-codes)
 - [Códigos de error de Supabase Edge Functions](https://supabase.com/docs/guides/functions/error-codes)
 
-La publicación de esta mitigación está bloqueada por la confirmación de mutación hospedada que exige la CLI de Supabase. El intento de despliegue no cambió el proyecto; no se desplegó la función ni se publicó el frontend. Por tanto, las pruebas de producción y las capturas posteriores a esta corrección siguen pendientes y la versión productiva conserva el comportamiento anterior. Se requiere autorización explícita para reintentar el despliegue; no se ejecutó `--yes` ni se intentó eludir el control.
+El primer intento de despliegue desde la CLI quedó detenido por el control de consentimiento y no cambió el proyecto. Posteriormente, el usuario confirmó que autorizó y ejecutó manualmente el despliegue de la Edge Function y el push normal de la rama. El estado actual de ambas publicaciones se verificó por separado en la continuación documentada al final de este archivo.
 
 ### Verificación de producción en esta revisión
 
@@ -185,3 +185,40 @@ sesión anterior; también existe el diseño sintético
 solo documenta la pantalla de acceso, no una sesión autenticada. No fotografiar
 tokens, credenciales, rostros/datos personales no autorizados ni contenido
 real de usuarios.
+
+### Verificación de despliegues y pruebas locales (6 de diciembre de 2026)
+
+- Render muestra el servicio estático `corte-ideal` en la rama `hito3-pago`,
+  con el commit `2ad16d9` como último despliegue exitoso y estado `Live`. El
+  bundle servido incluye los marcadores de la corrección del cliente (lectura
+  multimedia mediante `FileReader` y timeout compilado de 140 segundos). La
+  reconstrucción local genera `index-CC9KLrtF.js`, mientras el HTML publicado
+  referenciaba `index-Cg_npkpW.js`; el panel de Render confirma el commit activo
+  y los marcadores del bundle confirman esos cambios, aunque los nombres de
+  bundle no coinciden.
+- Supabase CLI informa que `asistente` está `ACTIVE`, versión 9, actualizada
+  el `2026-12-06T20:36:55Z`. La fuente descargada en un directorio temporal
+  aislado coincide byte por byte con `supabase/functions/asistente/handler.ts`
+  (SHA-256 `A164D9F3A2B838EE3AA063844C80BE6DB4EF7F62D1241FDE690466E7773BEF6B`);
+  confirma el modelo existente, 25 segundos por intento, 75 segundos totales,
+  dos reintentos adicionales y respeto de `Retry-After`. No se leyeron los
+  secretos.
+- Supabase sigue mostrando el plan Free y una alerta de uso elevado de CPU a
+  nivel del proyecto. La descarga confirma el código desplegado, pero no
+  demuestra por sí sola el comportamiento runtime de una solicitud nueva.
+- El panel de AI Studio para límites activos exige iniciar sesión. La
+  documentación oficial indica que RPM, TPM y RPD son específicos del proyecto,
+  dependen del nivel y pueden variar; no se pudo consultar la cuota real de la
+  clave configurada. Por este motivo no se enviaron nuevas solicitudes
+  facturables o sujetas a una cuota no verificada.
+- Se ejecutaron `npm run test:asistente` (19/19), `npm run check:asistente`,
+  `npm run check` (cero errores y advertencias), `npm run build` y
+  `git diff --check`; todos finalizaron correctamente.
+- En esta continuación no se ejecutaron las 15 solicitudes reales posteriores
+  al despliegue ni se midieron códigos/tiempos de producción; tampoco se
+  generaron capturas nuevas ni se guardó otro diseño en la cuenta cliente. Las
+  pruebas y capturas anteriores de este documento son evidencia histórica y no
+  se presentan como verificación de la versión recién publicada. Para
+  continuar, hace falta una sesión autorizada de Google AI Studio para leer la
+  cuota activa y confirmación explícita antes de persistir un nuevo diseño
+  sintético en producción.
