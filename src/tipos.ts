@@ -64,6 +64,23 @@ export interface Barberia {
   descripcion: string;
 }
 
+export type EstadoSolicitudBarberia =
+  | 'pendiente'
+  | 'aprobada'
+  | 'rechazada';
+
+export interface SolicitudBarberia {
+  id_solicitud: string;
+  usuario_id: string;
+  nombre: string;
+  ubicacion: string;
+  descripcion: string;
+  estado: EstadoSolicitudBarberia;
+  creada_en: string;
+  resuelta_en: string | null;
+  resuelta_por: string | null;
+}
+
 export interface EnvioDiseno {
   id_envio: string;
   id_diseno: string;

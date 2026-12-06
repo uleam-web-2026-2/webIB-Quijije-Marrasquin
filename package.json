@@ -12,6 +12,7 @@
     "test:asistente": "node --experimental-strip-types --test supabase/functions/asistente/handler.test.mjs",
     "test:analitica": "node --experimental-strip-types --test src/lib/analitica.test.mjs",
     "test:tracking": "node --experimental-strip-types --test src/cupon.test.mjs",
+    "test:auth": "node --experimental-strip-types --test src/lib/authMensajes.test.mjs",
     "check:asistente": "tsc -p supabase/functions/asistente/tsconfig.json"
   },
   "devDependencies": {

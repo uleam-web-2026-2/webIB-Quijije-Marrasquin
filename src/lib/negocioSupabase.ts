@@ -5,6 +5,7 @@ import type {
   EstadoEnvio,
   EstadoPago,
   Json,
+  SolicitudBarberia,
 } from '../tipos';
 import { supabase } from './supabase';
 
@@ -53,6 +54,19 @@ function esPerfilCliente(valor: unknown): valor is PerfilCliente {
   return esRegistro(valor) &&
     typeof valor.id_cliente === 'string' &&
     typeof valor.nombre === 'string';
+}
+
+function esSolicitudBarberia(valor: unknown): valor is SolicitudBarberia {
+  return esRegistro(valor) &&
+    typeof valor.id_solicitud === 'string' &&
+    typeof valor.usuario_id === 'string' &&
+    typeof valor.nombre === 'string' &&
+    typeof valor.ubicacion === 'string' &&
+    typeof valor.descripcion === 'string' &&
+    (valor.estado === 'pendiente' || valor.estado === 'aprobada' || valor.estado === 'rechazada') &&
+    typeof valor.creada_en === 'string' &&
+    (typeof valor.resuelta_en === 'string' || valor.resuelta_en === null) &&
+    (typeof valor.resuelta_por === 'string' || valor.resuelta_por === null);
 }
 
 function esBarberia(valor: unknown): valor is Barberia {
@@ -134,6 +148,44 @@ export async function obtenerBarberiasDisponibles(): Promise<Barberia[]> {
 
   if (error) throw error;
   return data;
+}
+
+export async function obtenerMiSolicitudBarberia(): Promise<SolicitudBarberia | null> {
+  const { data, error } = await supabase
+    .from('hito3_solicitudes_barberia')
+    .select('id_solicitud, usuario_id, nombre, ubicacion, descripcion, estado, creada_en, resuelta_en, resuelta_por')
+    .order('creada_en', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (data === null) return null;
+  if (!esSolicitudBarberia(data)) {
+    throw new Error('Supabase devolvió una solicitud de barbería con formato no válido.');
+  }
+  return data;
+}
+
+export async function solicitarAltaBarberia(
+  nombre: string,
+  ubicacion: string,
+  descripcion: string,
+): Promise<SolicitudBarberia> {
+  const { data, error } = await supabase
+    .rpc('hito3_solicitar_barberia', {
+      p_nombre: nombre,
+      p_ubicacion: ubicacion,
+      p_descripcion: descripcion,
+    });
+
+  if (error) throw error;
+  const solicitud = primerResultadoRpc(
+    data,
+    esSolicitudBarberia,
+    'Supabase devolvió una solicitud de barbería con formato no válido.',
+  );
+  if (!solicitud) throw new Error('Supabase no devolvió la solicitud creada.');
+  return solicitud;
 }
 
 export async function obtenerEnviosCliente(): Promise<EnvioDiseno[]> {

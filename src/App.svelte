@@ -32,6 +32,7 @@
     EstadoDiseno,
     EstadoEnvio,
     EstiloBase,
+    SolicitudBarberia,
   } from './tipos';
   import {
     enviarDisenoABarberia,
@@ -43,6 +44,8 @@
     responderEnvioBarberia,
     confirmarPagoSimulado,
     type EnvioBarberia,
+    obtenerMiSolicitudBarberia,
+    solicitarAltaBarberia,
   } from './lib/negocioSupabase';
   import type { PagoCompletadoDetail } from './moduloPago';
   import { supabase } from './lib/supabase';
@@ -80,6 +83,7 @@
     type OperacionOffline,
   } from './lib/offlineDb';
   import { reintentarOperacionOffline, sincronizarOperacionesOffline } from './lib/sincronizacionOffline';
+  import { explicarErrorAutenticacion } from './lib/authMensajes';
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
@@ -154,6 +158,14 @@
   let procesandoAutenticacion = $state(false);
   let mensajeAutenticacion = $state('');
   let errorAutenticacion = $state(false);
+  let solicitudBarberia = $state<SolicitudBarberia | null>(null);
+  let cargandoSolicitudBarberia = $state(false);
+  let procesandoSolicitudBarberia = $state(false);
+  let nombreSolicitudBarberia = $state('');
+  let ubicacionSolicitudBarberia = $state('');
+  let descripcionSolicitudBarberia = $state('');
+  let mensajeSolicitudBarberia = $state('');
+  let errorSolicitudBarberia = $state(false);
   let diseñoSeleccionado = $state<DiseñoCorte | null>(null);
   let versionFormulario = $state(0);
   let errorAlmacenamiento = $state('');
@@ -1101,6 +1113,7 @@
       enviosClienteSupabase = [];
       enviosBarberiaSupabase = [];
       errorEnviosSupabase = '';
+      void cargarSolicitudBarberia();
       void cargarPerfilUsuario(nuevoUserId);
     } else {
       disenosSupabase = [];
@@ -1115,6 +1128,9 @@
       enviosBarberiaSupabase = [];
       cargandoEnviosSupabase = false;
       errorEnviosSupabase = '';
+      solicitudBarberia = null;
+      mensajeSolicitudBarberia = '';
+      errorSolicitudBarberia = false;
       sesionCorteIdeal.nombre = '';
       sesionCorteIdeal.idCliente = null;
       sesionCorteIdeal.idBarberia = null;
@@ -1335,21 +1351,10 @@
     }
   }
 
-  function explicarErrorAutenticacion(error: Error): string {
-    const mensaje = error.message.toLowerCase();
-    if (mensaje.includes('invalid login credentials')) {
-      return 'El correo o la contraseña no son correctos.';
-    }
-    if (mensaje.includes('email not confirmed')) {
-      return 'Confirma tu correo antes de iniciar sesión.';
-    }
-    return `No se pudo completar la autenticación: ${error.message}`;
-  }
-
   async function iniciarSesion(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = '';
+    mensajeAutenticacion = 'Iniciando sesión...';
     errorAutenticacion = false;
 
     try {
@@ -1375,7 +1380,7 @@
   async function crearCuenta(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = '';
+    mensajeAutenticacion = 'Creando cuenta...';
     errorAutenticacion = false;
 
     try {
@@ -1423,7 +1428,7 @@
   async function recuperarContrasena(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = '';
+    mensajeAutenticacion = 'Solicitando el enlace de recuperación...';
     errorAutenticacion = false;
 
     try {
@@ -1447,7 +1452,7 @@
   async function actualizarContrasena(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     procesandoAutenticacion = true;
-    mensajeAutenticacion = '';
+    mensajeAutenticacion = 'Actualizando contraseña...';
     errorAutenticacion = false;
 
     try {
@@ -1468,7 +1473,7 @@
 
   async function cerrarSesion(): Promise<void> {
     procesandoAutenticacion = true;
-    mensajeAutenticacion = '';
+    mensajeAutenticacion = 'Cerrando sesión...';
     errorAutenticacion = false;
 
     try {
@@ -1483,6 +1488,50 @@
         : 'No se pudo cerrar la sesión. Inténtalo nuevamente.';
     } finally {
       procesandoAutenticacion = false;
+    }
+  }
+
+  async function cargarSolicitudBarberia(): Promise<void> {
+    if (!sesionCorteIdeal.autenticada) {
+      solicitudBarberia = null;
+      return;
+    }
+    cargandoSolicitudBarberia = true;
+    try {
+      solicitudBarberia = await obtenerMiSolicitudBarberia();
+    } catch (error) {
+      errorSolicitudBarberia = true;
+      mensajeSolicitudBarberia = error instanceof Error
+        ? `No se pudo consultar la solicitud: ${error.message}`
+        : 'No se pudo consultar la solicitud de barbería.';
+    } finally {
+      cargandoSolicitudBarberia = false;
+    }
+  }
+
+  async function solicitarBarberia(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    procesandoSolicitudBarberia = true;
+    errorSolicitudBarberia = false;
+    mensajeSolicitudBarberia = 'Enviando solicitud...';
+    try {
+      solicitudBarberia = await solicitarAltaBarberia(
+        nombreSolicitudBarberia,
+        ubicacionSolicitudBarberia,
+        descripcionSolicitudBarberia,
+      );
+      nombreSolicitudBarberia = '';
+      ubicacionSolicitudBarberia = '';
+      descripcionSolicitudBarberia = '';
+      mensajeSolicitudBarberia =
+        'Solicitud enviada. Permanece pendiente hasta que un administrador la apruebe.';
+    } catch (error) {
+      errorSolicitudBarberia = true;
+      mensajeSolicitudBarberia = error instanceof Error
+        ? `No se pudo enviar la solicitud: ${error.message}`
+        : 'No se pudo enviar la solicitud de barbería.';
+    } finally {
+      procesandoSolicitudBarberia = false;
     }
   }
 
@@ -2034,6 +2083,69 @@
         {:else}
           <p>Perfil: {sesionCorteIdeal.nombre} ({sesionCorteIdeal.rol}).</p>
         {/if}
+        {#if sesionCorteIdeal.rol !== 'barberia'}
+          <h3>Solicitar registro de barbería</h3>
+          <p>
+            Esta solicitud no concede el rol de barbería. Un administrador debe aprobarla y vincularla manualmente.
+          </p>
+          {#if cargandoSolicitudBarberia}
+            <p role="status" aria-live="polite">Consultando solicitud...</p>
+          {:else if solicitudBarberia}
+            <p role="status" aria-live="polite">
+              Solicitud para <strong>{solicitudBarberia.nombre}</strong>: {solicitudBarberia.estado}.
+            </p>
+          {:else}
+            <form onsubmit={solicitarBarberia}>
+              <div class="campo-formulario">
+                <label for="nombre-solicitud-barberia">Nombre de la barbería</label>
+                <input
+                  id="nombre-solicitud-barberia"
+                  name="shop-name"
+                  type="text"
+                  required
+                  minlength="2"
+                  maxlength="120"
+                  bind:value={nombreSolicitudBarberia}
+                />
+              </div>
+              <div class="campo-formulario">
+                <label for="ubicacion-solicitud-barberia">Ubicación</label>
+                <input
+                  id="ubicacion-solicitud-barberia"
+                  name="shop-location"
+                  type="text"
+                  required
+                  minlength="2"
+                  maxlength="160"
+                  bind:value={ubicacionSolicitudBarberia}
+                />
+              </div>
+              <div class="campo-formulario">
+                <label for="descripcion-solicitud-barberia">Descripción</label>
+                <textarea
+                  id="descripcion-solicitud-barberia"
+                  name="shop-description"
+                  required
+                  minlength="10"
+                  maxlength="1000"
+                  bind:value={descripcionSolicitudBarberia}
+                ></textarea>
+              </div>
+              <button type="submit" disabled={procesandoSolicitudBarberia}>
+                {procesandoSolicitudBarberia ? 'Enviando...' : 'Solicitar registro'}
+              </button>
+            </form>
+          {/if}
+          {#if mensajeSolicitudBarberia}
+            <p
+              class={errorSolicitudBarberia ? 'mensaje-error' : ''}
+              role={errorSolicitudBarberia ? 'alert' : 'status'}
+              aria-live={errorSolicitudBarberia ? 'assertive' : 'polite'}
+            >
+              {mensajeSolicitudBarberia}
+            </p>
+          {/if}
+        {/if}
         <div class="preferencia-privacidad">
           <label for="autoriza-contacto">
             <input
@@ -2133,7 +2245,11 @@
         </form>
       {/if}
       {#if mensajeAutenticacion}
-        <p class={errorAutenticacion ? 'mensaje-error' : ''} role={errorAutenticacion ? 'alert' : 'status'}>
+        <p
+          class={errorAutenticacion ? 'mensaje-error' : ''}
+          role={errorAutenticacion ? 'alert' : 'status'}
+          aria-live={errorAutenticacion ? 'assertive' : 'polite'}
+        >
           {mensajeAutenticacion}
         </p>
       {/if}

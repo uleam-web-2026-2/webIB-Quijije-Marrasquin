@@ -35,6 +35,7 @@ npm run check:asistente
 npm run test:analitica
 npm run test:tracking
 npm run test:offline
+npm run test:auth
 npm --prefix modulo-pago run check
 npm --prefix modulo-pago run build
 npm --prefix modulo-pago test
@@ -55,12 +56,13 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 - Contrato, vistas, matriz de roles y requisitos: [`docs/hito3_hoja.md`](docs/hito3_hoja.md).
 - Estado, contrato y pruebas: [`docs/hito3/pago-simulado.md`](docs/hito3/pago-simulado.md) y [`docs/hito3/sincronizacion-offline.md`](docs/hito3/sincronizacion-offline.md).
 - Arquitectura, configuración y comprobaciones del asistente: [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md).
+- Registro, Auth y aprobación administrativa de barberías: [`docs/hito3/autenticacion-solicitudes-barberia.md`](docs/hito3/autenticacion-solicitudes-barberia.md).
 - Privacidad, analítica, Render y verificación de Auth: [`docs/hito3/publicacion-render.md`](docs/hito3/publicacion-render.md).
 - Guion, consentimiento y plantillas vacías de pruebas: [`docs/hito3/pruebas/guion-preliminar.md`](docs/hito3/pruebas/guion-preliminar.md).
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
-* **Migraciones:** 001–004 se reportaron aplicadas manualmente; no volver a ejecutarlas. La migración 005 se aplicó en Supabase y se verificaron RLS, permisos, políticas, triggers y filas para las cuentas existentes. Las fechas/orígenes históricos no disponibles quedan desconocidos; no se infieren.
+* **Migraciones:** 001–004 se reportaron aplicadas manualmente; no volver a ejecutarlas. La migración 005 se aplicó en Supabase y se verificaron RLS, permisos, políticas, triggers y filas para las cuentas existentes. La migración 006 se aplicó mediante CLI autenticado para solicitudes de barbería con RLS propio. Las fechas/orígenes históricos no disponibles quedan desconocidos; no se infieren.
 * **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El responsable reportó el flujo de envío, aceptación y pago con BIENVENIDA10 en Supabase: costo simulado USD 10.00 y USD 9.00 confirmados. También reportó idempotencia verificada en SQL con `ROLLBACK` y rechazo correcto sin modificar el pago del envío. No se repitió la solicitud idempotente por HTTP.
 * **Publicación:** Render sirve la aplicación en <https://corte-ideal.onrender.com> y el microfrontend en <https://corte-ideal-pago.onrender.com>. En la verificación actual, ambos sitios y `/modulo-pago.js` respondieron HTTP 200 por HTTPS; el módulo devolvió CORS para el origen principal y se importó desde la app. La clave pública compilada coincide con la configuración local (sin revelar su valor), y cargaron los ocho estilos y tres barberías. Se verificaron Open Graph, la imagen, el cupón `?ref=tiktok`, la demo de pago ficticia y la apertura offline del shell en un navegador aislado. Registro, guardado/pago integrado y sincronización de diseños requieren una sesión autorizada y quedan sin revalidar en esta ronda. Gemini autenticado se probó con texto, fotografía y audio; los resultados y límites de evidencia están en [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md). Ver también [`docs/hito3/publicacion-render.md`](docs/hito3/publicacion-render.md).
 * **Privacidad y analítica:** el aviso de seis apartados, el permiso de contacto opcional y GA4 opcional están integrados. GA4 no carga su script ni envía datos hasta que se configure un ID de medición y se acepte el consentimiento. `?ref=tiktok` conserva el cupón real y `?ref=prueba` ofrece el mismo cupón y el marcador visible requerido para pruebas automáticas.
