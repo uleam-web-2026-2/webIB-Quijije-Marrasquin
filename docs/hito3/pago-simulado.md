@@ -18,7 +18,7 @@ La aplicación principal extrae `ref=tiktok` de la URL para conservar `BIENVENID
 
 La RPC no mueve dinero. El módulo estático que emite un evento de aprobación no demuestra un cobro real y no se debe usar para cobrar servicios. Una repetición con la misma referencia y los mismos datos devuelve el envío ya confirmado; referencias diferentes no pueden volver a marcar el envío como pagado. No se habilita el flujo offline.
 
-Según confirmación del responsable, las migraciones 001 y 002 ya se ejecutaron manualmente en Supabase y devolvieron `Success. No rows returned`. La migración 003 se preparó en el repositorio, pero no se ha ejecutado. La interfaz espera sus nuevas columnas en las consultas de envíos; ejecutar y revisar 003 antes de publicar la versión principal que incorpora esta integración. No se volvió a ejecutar 001 ni 002.
+Según confirmación del responsable, las migraciones 001, 002 y 003 se ejecutaron manualmente en Supabase y devolvieron `Success. No rows returned`. La prueba del envío remoto identificó SQLSTATE 42702 (`usuario_id` ambiguo) en las RPC de envío y respuesta de 001. La migración correctiva `docs/hito3/migraciones/004_corregir_ambiguedad_usuario_id.sql` reemplaza únicamente esas funciones, conserva sus permisos y validaciones y está pendiente de aplicación manual. No volver a ejecutar 001, 002 ni 003.
 
 ## Publicación independiente en Render
 
@@ -44,9 +44,9 @@ En local, la demo independiente usa `http://127.0.0.1:4174/`. Para probar la int
 | `npm --prefix modulo-pago test` | Aprobado: verifica aprobación/rechazo, elegibilidad, conexión, moneda, contrato de eventos, dos referencias UUID distintas, cupón válido e inválido, total y limpieza antes del procesamiento. Los datos sensibles no aparecen en los eventos ni en `localStorage`. |
 | Previews locales `4173` y `4174` | Verificados por HTTP: ambas páginas y `modulo-pago.js` respondieron 200; el módulo permitió el origen `http://127.0.0.1:4173`. No se usaron cuentas Supabase ni se probó una confirmación remota. |
 | Referido `?ref=tiktok` | Implementado: conserva `BIENVENIDA10` localmente para pagos elegibles. La prueba automatizada del contrato no simula la navegación de referido. |
-| Persistencia en Supabase, autorización y repetición idempotente | Pendiente: ejecutar 003 y probar con una cuenta cliente autorizada. |
+| Persistencia en Supabase, autorización y repetición idempotente | Pendiente: aplicar 004 y completar las pruebas con cuentas autorizadas. |
 | Visualización de `Pagado` en una cuenta barbería | Pendiente de pruebas con cuentas reales autorizadas. |
 | CORS y URL pública de Render | Pendiente de publicación y configuración del origen HTTPS real. |
 | Auditoría axe de la interfaz nueva | Pendiente de ejecutar la auditoría con navegador/auditoría configurada. |
 
-La migración 003 sigue pendiente y no se ejecutó en esta integración. Por ello, las pruebas aisladas no confirman ni representan un pago confirmado en Supabase. Los resultados de la RPC, la repetición idempotente remota y la visualización del pago en una cuenta barbería requieren aplicar 003 y usar cuentas autorizadas.
+La migración 003 se reportó aplicada por el responsable; 004 está preparada y aún no se ha ejecutado. Las pruebas aisladas no confirman ni representan un pago confirmado en Supabase. El envío remoto, la repetición idempotente y la visualización del pago en una cuenta barbería requieren aplicar 004 y usar cuentas autorizadas.

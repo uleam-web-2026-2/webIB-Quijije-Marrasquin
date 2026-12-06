@@ -65,13 +65,13 @@ La migración `docs/hito3/migraciones/002_sincronizacion_offline.sql` prepara la
 
 **Decisión:** el pago será exclusivamente una simulación online, habilitada para un envío aceptado cuyo costo sea mayor que cero. `Pagado` será estado de pago separado de los estados de envío; solo el resultado exitoso validado podrá establecerlo, nunca una selección manual. No se aceptarán tarjetas reales ni se almacenarán PAN, vencimiento o código de seguridad.
 
-**Estado:** el responsable informa que 001 se ejecutó manualmente. El microfrontend Lit, los eventos mínimos, el cupón y la integración online están implementados. La migración 003 para confirmar el pago simulado de forma idempotente está preparada, pero no se ha ejecutado. No se afirma que haya ocurrido un cobro real ni se permite una transición manual a `Pagado`.
+**Estado:** el responsable informa que 001, 002 y 003 se ejecutaron manualmente. El microfrontend Lit, los eventos mínimos, el cupón y la integración online están implementados. La prueba de envío reveló SQLSTATE 42702 por la variable PL/pgSQL `usuario_id` ambigua en las RPC de envío y respuesta definidas en 001. La migración correctiva 004 está preparada y pendiente de aplicación manual; no se repiten ni modifican las migraciones anteriores. No se afirma que haya ocurrido un cobro real ni se permite una transición manual a `Pagado`.
 
 ### Lit y aplicación de pago independiente
 
 **Decisión:** construir el elemento web `modulo-pago` con Lit y TypeScript dentro de `modulo-pago/`, con dependencias, compilación y publicación independientes. La aplicación principal lo cargará como módulo ES. Los atributos y eventos oficiales, y la estructura de `detail`, se especifican en `docs/hito3_hoja.md` §5 y deben coincidir exactamente con el código posterior.
 
-**Estado:** módulo Lit/TypeScript, build independiente, demostración ficticia e integración dinámica implementados localmente. El contrato automatizado verifica los eventos, la referencia UUID, el cupón, la elegibilidad, la comprobación de conexión y la limpieza de los campos ficticios. `.env.local` contiene la URL local del módulo y está excluido de Git; no se publican sus valores. La URL pública Render, CORS de producción, las pruebas remotas y la confirmación de pago tras ejecutar 003 siguen pendientes. Los datos de tarjeta ficticia se usan solo en memoria y se limpian antes de esperar conexión; nunca se emiten, registran ni almacenan.
+**Estado:** módulo Lit/TypeScript, build independiente, demostración ficticia e integración dinámica implementados localmente. El contrato automatizado verifica los eventos, la referencia UUID, el cupón, la elegibilidad, la comprobación de conexión y la limpieza de los campos ficticios. `.env.local` contiene la URL local del módulo y está excluido de Git; no se publican sus valores. La migración 003 se reportó aplicada; la corrección 004 y las pruebas remotas siguen pendientes. La URL pública Render y CORS de producción también están pendientes. Los datos de tarjeta ficticia se usan solo en memoria y se limpian antes de esperar conexión; nunca se emiten, registran ni almacenan.
 
 ### Asistente con Gemini
 

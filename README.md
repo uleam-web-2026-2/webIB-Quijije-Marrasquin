@@ -52,9 +52,9 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.
-* **Migraciones:** 001 y 002 se ejecutaron manualmente en Supabase según confirmación del responsable; no volver a ejecutarlas. La migración 003 está preparada, pero todavía no se ha ejecutado.
-* **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El resultado aprobado solo se registra mediante `hito3_confirmar_pago_simulado` después de aplicar 003; no se debe afirmar que un pago quedó confirmado en Supabase antes de ello.
+* **Migraciones:** 001, 002 y 003 se reportaron aplicadas manualmente en Supabase. La migración correctiva 004 está preparada, pero pendiente de ejecución manual; no volver a ejecutar 001, 002 ni 003.
+* **Pago:** el módulo Lit es una simulación académica, no procesa dinero. El envío y la respuesta requieren aplicar 004 para corregir la ambigüedad SQLSTATE 42702 en las RPC de 001; la confirmación de pago usa `hito3_confirmar_pago_simulado` de 003. No afirmar que un pago quedó confirmado hasta completar la prueba autorizada en Supabase.
 * **Publicación:** la URL pública del módulo y CORS de producción siguen pendientes. Configura `VITE_MODULO_PAGO_URL` con la URL HTTPS de `modulo-pago.js` en el build de producción.
 
 ## 🔎 Estado de validación
-El contrato del microfrontend cuenta con pruebas automatizadas independientes. Las pruebas remotas del pago, sincronización offline y conflictos requieren migraciones desplegadas y cuentas autorizadas. El asistente Gemini sigue pendiente.
+El contrato del microfrontend cuenta con pruebas automatizadas independientes. Las pruebas remotas del pago, sincronización offline y conflictos requieren aplicar las migraciones correctivas pendientes y usar cuentas autorizadas. El asistente Gemini sigue pendiente.

@@ -4,8 +4,8 @@
 -- actualización local. El delta propuesto para Hito 3 está en
 -- docs/hito3/migraciones/001_roles_diseno_envios.sql; la cola idempotente se
 -- agrega incrementalmente en 002_sincronizacion_offline.sql. Según confirmación
--- del responsable, 001 y 002 se ejecutaron manualmente en Supabase; 003 sigue
--- pendiente. Este esquema es documentación, no debe ejecutarse como migración.
+-- del responsable, 001/002/003 se ejecutaron manualmente; la corrección 004
+-- está pendiente. Este esquema es documentación, no debe ejecutarse como migración.
 
 -- Clientes de la aplicación. usuario_id puede ser NULL para registros de demostración.
 CREATE TABLE IF NOT EXISTS public.clientes (
@@ -212,4 +212,6 @@ CREATE POLICY "Clientes actualizan sus propios disenos"
 -- La migración 001 añade unicidad de (id_diseno, id_barberia), trigger de perfil,
 -- validación de transiciones de diseño, RPC de perfiles/envíos, políticas RLS y
 -- privilegios por columna. La migración 002 agrega la sincronización offline.
--- El responsable informa que 001/002 se aplicaron; 003 no se ha ejecutado.
+-- El responsable informa que 001/002/003 se aplicaron. La migración
+-- 004_corregir_ambiguedad_usuario_id.sql reemplaza solo las RPC de envío y
+-- respuesta para evitar la ambigüedad 42702; su aplicación está pendiente.
