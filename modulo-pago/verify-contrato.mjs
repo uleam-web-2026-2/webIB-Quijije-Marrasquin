@@ -7,17 +7,22 @@ import { Window } from 'happy-dom';
 execSync('npm run build', { stdio: 'inherit' });
 
 const win = new Window({ url: 'https://localhost/' });
-const prevWindow = globalThis.window;
-const prevDocument = globalThis.document;
-const prevCustomEvent = globalThis.CustomEvent;
-const prevHTMLElement = globalThis.HTMLElement;
-const prevNode = globalThis.Node;
+const globalsToPatch = [
+  'window',
+  'document',
+  'customElements',
+  'CustomEvent',
+  'Event',
+  'HTMLElement',
+  'Node',
+  'ShadowRoot',
+  'navigator'
+];
+const previousValues = new Map(globalsToPatch.map((key) => [key, globalThis[key]]));
 
-globalThis.window = win;
-globalThis.document = win.document;
-globalThis.CustomEvent = win.CustomEvent;
-globalThis.HTMLElement = win.HTMLElement;
-globalThis.Node = win.Node;
+for (const key of globalsToPatch) {
+  globalThis[key] = win[key];
+}
 
 try {
   await import(pathToFileURL(resolve('dist/modulo-pago.js')).href);
@@ -113,10 +118,12 @@ try {
 
   console.log('OK: Todos los casos del contrato de modulo-pago pasaron correctamente.');
 } finally {
-  globalThis.window = prevWindow;
-  globalThis.document = prevDocument;
-  globalThis.CustomEvent = prevCustomEvent;
-  globalThis.HTMLElement = prevHTMLElement;
-  globalThis.Node = prevNode;
+  for (const [key, val] of previousValues.entries()) {
+    if (val === undefined) {
+      delete globalThis[key];
+    } else {
+      globalThis[key] = val;
+    }
+  }
   await win.close();
 }
