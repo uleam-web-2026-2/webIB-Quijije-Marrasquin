@@ -72,7 +72,7 @@ Antes de habilitar el asistente para otras personas, verificar en el proyecto Go
 
 Google documenta `gemini-3.6-flash` como modelo estable con entrada de texto, imagen y audio y nivel gratuito estándar. La documentación también mantiene `generateContent` como una API soportada, aunque legacy; se conserva Interactions API por ser la interfaz recomendada y permitir `store: false`. La petición real anterior con `gemini-4-hydrogen` devolvió HTTP 400 y la petición mínima de ese modelo devolvió HTTP 503; por ello se cambió a `gemini-3.6-flash`.
 
-La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La clave pública de Supabase en el bundle ya coincide con la configuración local y los catálogos públicos cargan; la nueva prueba Gemini autenticada queda pendiente porque el navegador actual no tiene una sesión cliente autorizada.
+La función `asistente` se desplegó con `verify_jwt = true`. El secreto `ASISTENTE_ALLOWED_ORIGINS` se actualizó para añadir `https://corte-ideal.onrender.com` y conservar los cuatro orígenes locales; un preflight desde producción respondió HTTP 204 con el origen exacto. Sin sesión, la puerta de enlace rechazó el POST con HTTP 401. Los valores de `GEMINI_API_KEY` y de los demás secretos no se leyeron. La primera solicitud autenticada recibió HTTP 200 de Gemini, pero la función devolvió 502 al intentar leer `output_text`; el evento runtime sanitizado fue `asistente_gemini_invalid_response { httpStatus: 200 }`. Se corrigió la extracción según `steps[].content[].text`, exigiendo estado `completed`, y se redesplegó. La clave pública de Supabase en el bundle ya coincide con la configuración local y los catálogos públicos cargan. En la primera comprobación posterior al despliegue no había una sesión autorizada; la verificación autenticada posterior se registra abajo.
 
 ### Pruebas reales en navegador (6 de diciembre de 2026)
 
@@ -89,12 +89,22 @@ El código de diagnóstico no registra prompts, archivos, mensajes brutos del pr
 
 ### Verificación de producción en esta revisión
 
-Desde el origen público, el preflight de `asistente` respondió HTTP 204 con el
-CORS esperado; un POST sin sesión respondió HTTP 401. El navegador no tenía una
-sesión Auth de cliente, así que Gemini no se invocó y no se probaron texto,
-fotografía, audio, aplicación ni guardado en esta revisión. La interfaz mostró
-el estado que requiere inicio de sesión y mantuvo disponible el formulario
-manual. No se consultó ni imprimió ningún secreto.
+Con la sesión de cliente autenticada en `https://corte-ideal.onrender.com/` se
+repitieron las tres modalidades con contenido sintético. Las propuestas se
+revisaron y descartaron; ninguna se aplicó ni se guardó.
+
+| Modalidad | Resultado real |
+| --- | --- |
+| Texto (`corte estilo CR7`) | HTTP 200; propuesta visible con 4 campos. |
+| Fotografía (PNG sintético) | Una solicitud falló en el gateway con HTTP 546; el evento sanitizado registró Gemini HTTP 503. Una solicitud posterior e independiente respondió HTTP 200 con 7 campos. |
+| Audio (WAV sintético) | Una solicitud falló con HTTP 502; el evento sanitizado registró Gemini HTTP 503. Una solicitud posterior e independiente respondió HTTP 200 con 4 campos. |
+
+Las fallas iniciales mostraron la alternativa manual. El éxito de una solicitud
+posterior no demuestra que esa misma solicitud se recuperara automáticamente.
+La recuperación de HTTP 503, `Retry-After`, fallos de transporte y el límite de
+intentos se verifica con pruebas automatizadas simuladas; no se provocó una
+falla transitoria controlada en producción. No se modificaron datos de cliente,
+el modelo ni las credenciales, y no se consultó ni imprimió ningún secreto.
 
 ## Pruebas automatizadas
 
@@ -117,7 +127,7 @@ Las pruebas usan respuestas y llamadas HTTP simuladas; no requieren ni contienen
 - `store: false`, respuesta estructurada y ausencia de endpoints de escritura/almacenamiento de archivos.
 - Aplicación de propuesta sobre una copia de características, preservando cliente, nombre y campos existentes que la IA no propuso.
 
-La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. Las tres modalidades se probaron con la sesión autenticada; solo la propuesta textual se aplicó, modificó y guardó. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
+La automatización no comprueba la cuota futura, facturación, retención aplicada al proyecto ni comportamiento visual con tecnología asistiva. En una sesión anterior, una propuesta textual se aplicó, modificó y guardó; en la repetición documentada arriba, las tres propuestas se descartaron sin guardarlas. No hay un límite de solicitudes persistente por usuario; antes de habilitar para uso público, configurar controles de cuota/presupuesto de Gemini y valorar un mecanismo de rate limit apropiado.
 
 ## Verificación de migración offline
 
@@ -125,7 +135,18 @@ Se abrió el build de preview en `http://127.0.0.1:4175` y se cargó un único d
 
 ## Evidencias disponibles y pendientes
 
-1. `capturas/asistente-fotografia-propuesta.png`: captura real de la propuesta desde una ilustración sintética.
-2. `capturas/asistente-audio-propuesta.png`: captura real de la propuesta desde voz sintetizada.
+1. `capturas/asistente-fotografia-propuesta.png`: captura previa válida de una propuesta desde ilustración sintética.
+2. `capturas/asistente-audio-propuesta.png`: captura previa válida de una propuesta desde voz sintetizada.
 
-La generación, aplicación, edición y guardado de una propuesta textual se comprobaron anteriormente en la sesión real; también existe el diseño sintético `QA Gemini texto 2026-12-06` en Supabase. En esta sesión se intentó generar una nueva propuesta textual con contenido sintético, pero la solicitud terminó en HTTP 503 y se mostró la alternativa manual. No se pudo guardar una captura legible del resultado de texto o del registro guardado: las capturas automatizadas escribieron imágenes vacías y se eliminaron. Siguen pendientes `capturas/asistente-texto-propuesta.png` y `capturas/asistente-texto-guardado.png`. `capturas/acceso-cliente-listo.png` solo documenta la pantalla de acceso, no una sesión autenticada. No fotografiar tokens, credenciales, rostro/datos personales no autorizados ni contenido real de usuarios.
+Las dos capturas anteriores no corresponden a las solicitudes exitosas de esta
+repetición. Aunque texto, fotografía y audio produjeron propuestas exitosas en
+esta revisión, no se pudo persistir una captura nueva legible: los PNG
+exportados por la automatización estaban vacíos o recortados y se retiraron para
+no presentarlos como evidencia. Siguen pendientes capturas actuales de texto,
+fotografía y audio, además de `capturas/asistente-texto-guardado.png`. La
+generación, aplicación, edición y guardado textual se había comprobado en una
+sesión anterior; también existe el diseño sintético
+`QA Gemini texto 2026-12-06` en Supabase. `capturas/acceso-cliente-listo.png`
+solo documenta la pantalla de acceso, no una sesión autenticada. No fotografiar
+tokens, credenciales, rostros/datos personales no autorizados ni contenido
+real de usuarios.

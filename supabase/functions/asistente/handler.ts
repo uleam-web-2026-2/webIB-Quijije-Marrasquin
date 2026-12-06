@@ -8,6 +8,10 @@ import {
 
 const maxRequestBytes = 12 * 1024 * 1024;
 const modeloGemini = 'gemini-3.6-flash';
+const geminiRequestTimeoutMs = 90_000;
+const geminiTotalTimeoutMs = 120_000;
+const geminiRetryDelaysMs = [1_000, 2_000];
+const geminiRetryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const origenesLocales = [
   'http://127.0.0.1:4173',
   'http://localhost:4173',
@@ -21,6 +25,8 @@ interface AsistenteConfig {
   geminiApiKey?: string;
   allowedOrigins?: string;
   fetchImpl?: typeof fetch;
+  nowImpl?: () => number;
+  sleepImpl?: (milliseconds: number) => Promise<void>;
 }
 
 class ErrorAsistente extends Error {
@@ -228,6 +234,81 @@ async function obtenerJson(
   return { response, data };
 }
 
+function obtenerRetryAfterMs(valor: string | null, ahora: number): number | null {
+  if (!valor) return null;
+  const segundos = valor.trim();
+  if (/^\d+$/.test(segundos)) {
+    const milisegundos = Number(segundos) * 1_000;
+    return Number.isSafeInteger(milisegundos) ? milisegundos : Number.POSITIVE_INFINITY;
+  }
+  const fecha = Date.parse(segundos);
+  return Number.isNaN(fecha) ? null : Math.max(0, fecha - ahora);
+}
+
+async function obtenerGeminiConReintentos(
+  url: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch,
+  now: () => number,
+  sleep: (milliseconds: number) => Promise<void>,
+): Promise<{ response: Response; data: unknown }> {
+  const deadline = now() + geminiTotalTimeoutMs;
+
+  const esperarAntesDeReintentar = async (
+    intento: number,
+    retryAfter: string | null,
+  ): Promise<boolean> => {
+    if (intento >= geminiRetryDelaysMs.length) return false;
+    const restante = deadline - now();
+    const espera = Math.max(
+      geminiRetryDelaysMs[intento],
+      obtenerRetryAfterMs(retryAfter, now()) ?? 0,
+    );
+    if (espera >= restante) return false;
+    await sleep(espera);
+    return now() < deadline;
+  };
+
+  for (let intento = 0; intento <= geminiRetryDelaysMs.length; intento += 1) {
+    const restante = deadline - now();
+    if (restante <= 0) break;
+
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        ...init,
+        signal: AbortSignal.timeout(Math.min(geminiRequestTimeoutMs, restante)),
+      });
+    } catch {
+      if (await esperarAntesDeReintentar(intento, null)) continue;
+      throw new ErrorAsistente(503, 'El servicio de asistencia no está disponible en este momento.');
+    }
+
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      if (
+        geminiRetryableStatuses.has(response.status) &&
+        await esperarAntesDeReintentar(intento, response.headers.get('retry-after'))
+      ) {
+        continue;
+      }
+      throw new ErrorAsistente(502, 'El servicio externo devolvió una respuesta no válida.');
+    }
+
+    if (
+      geminiRetryableStatuses.has(response.status) &&
+      await esperarAntesDeReintentar(intento, response.headers.get('retry-after'))
+    ) {
+      continue;
+    }
+    return { response, data };
+  }
+
+  throw new ErrorAsistente(503, 'El servicio de asistencia no está disponible en este momento.');
+}
+
 function construirEntradaGemini(entrada: EntradaAsistente, estilosBase: string[]) {
   const instrucciones = [
     'Eres un asistente que propone opciones para un formulario de personalización de cortes de cabello.',
@@ -381,7 +462,7 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
 
       let gemini: { response: Response; data: unknown };
       try {
-        gemini = await obtenerJson(
+        gemini = await obtenerGeminiConReintentos(
           'https://generativelanguage.googleapis.com/v1beta/interactions',
           {
             method: 'POST',
@@ -403,7 +484,9 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
             }),
           },
           fetchImpl,
-          90000,
+          config.nowImpl ?? Date.now,
+          config.sleepImpl ?? ((milliseconds) =>
+            new Promise<void>((resolve) => setTimeout(resolve, milliseconds))),
         );
       } catch (error) {
         console.error('asistente_gemini_transport_error', {

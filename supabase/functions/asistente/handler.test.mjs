@@ -339,6 +339,191 @@ test('registra errores upstream sin guardar ni mostrar el prompt, mensaje o clav
   assert.equal(eventos.includes(config.geminiApiKey), false);
 });
 
+test('recupera una respuesta válida tras dos errores HTTP 503 con espera progresiva', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const esperas = [];
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchConIntermitencia = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      if (intentosGemini < 3) {
+        return Response.json({ error: { code: 503, message: 'UNAVAILABLE' } }, { status: 503 });
+      }
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConIntermitencia,
+    nowImpl: () => ahora,
+    sleepImpl: async (milliseconds) => {
+      esperas.push(milliseconds);
+      ahora += milliseconds;
+    },
+  });
+
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).propuesta, propuestaValida);
+  assert.equal(intentosGemini, 3);
+  assert.deepEqual(esperas, [1_000, 2_000]);
+});
+
+test('respeta Retry-After en respuestas HTTP 429', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const esperas = [];
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchConLimite = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      if (intentosGemini === 1) {
+        return Response.json(
+          { error: { code: 429, message: 'RESOURCE_EXHAUSTED' } },
+          { status: 429, headers: { 'Retry-After': '7' } },
+        );
+      }
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConLimite,
+    nowImpl: () => ahora,
+    sleepImpl: async (milliseconds) => {
+      esperas.push(milliseconds);
+      ahora += milliseconds;
+    },
+  });
+
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(intentosGemini, 2);
+  assert.deepEqual(esperas, [7_000]);
+});
+
+test('reintenta fallos de transporte y no reintenta errores HTTP permanentes', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const esperas = [];
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchConFalloDeTransporte = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      if (intentosGemini === 1) throw new TypeError('network failed');
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConFalloDeTransporte,
+    nowImpl: () => ahora,
+    sleepImpl: async (milliseconds) => {
+      esperas.push(milliseconds);
+      ahora += milliseconds;
+    },
+  });
+
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(intentosGemini, 2);
+  assert.deepEqual(esperas, [1_000]);
+
+  let intentosPermanentes = 0;
+  const fetchConErrorPermanente = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosPermanentes += 1;
+      return Response.json({ error: { code: 401, message: 'Unauthenticated' } }, { status: 401 });
+    }
+    return fetchImpl(input, init);
+  };
+  const handlerConErrorPermanente = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConErrorPermanente,
+    nowImpl: () => ahora,
+    sleepImpl: async () => assert.fail('No debe esperar ante un error permanente.'),
+  });
+  const respuestaPermanente = await handlerConErrorPermanente(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(respuestaPermanente.status, 502);
+  assert.equal(intentosPermanentes, 1);
+});
+
+test('no excede tres intentos ni espera un Retry-After que supera el presupuesto total', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const esperas = [];
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchSiempre503 = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      return Response.json(
+        { error: { code: 503, message: 'UNAVAILABLE' } },
+        { status: 503 },
+      );
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchSiempre503,
+    nowImpl: () => ahora,
+    sleepImpl: async (milliseconds) => {
+      esperas.push(milliseconds);
+      ahora += milliseconds;
+    },
+  });
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 502);
+  assert.equal(intentosGemini, 3);
+  assert.deepEqual(esperas, [1_000, 2_000]);
+
+  intentosGemini = 0;
+  const fetchConRetryAfterLargo = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      return Response.json(
+        { error: { code: 503, message: 'UNAVAILABLE' } },
+        { status: 503, headers: { 'Retry-After': '121' } },
+      );
+    }
+    return fetchImpl(input, init);
+  };
+  const handlerConRetryAfterLargo = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConRetryAfterLargo,
+    nowImpl: () => ahora,
+    sleepImpl: async () => assert.fail('No debe exceder el límite total de tiempo.'),
+  });
+  const respuestaConRetryAfterLargo = await handlerConRetryAfterLargo(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(respuestaConRetryAfterLargo.status, 502);
+  assert.equal(intentosGemini, 1);
+});
+
 test('rechaza formato, firma y longitud no válidos antes de llamar a Gemini', async () => {
   const { fetchImpl, llamadas } = crearFetchMock();
   const handler = createAsistenteHandler({ ...config, fetchImpl });
