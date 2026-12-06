@@ -44,7 +44,7 @@ select {
 }
 
 :focus-visible {
-  outline: 3px solid var(--laton);
+  outline: 3px solid #aa7c2f;
   outline-offset: 3px;
 }
 
