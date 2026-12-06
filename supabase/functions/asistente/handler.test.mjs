@@ -136,9 +136,10 @@ test('genera propuesta desde texto usando Gemini estructurado y no ejecuta escri
 
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).propuesta, propuestaValida);
-  assert.equal(solicitudGemini.model, 'gemini-3.6-flash');
+  assert.equal(solicitudGemini.model, 'gemini-3.5-flash-lite');
   assert.equal(solicitudGemini.store, false);
   assert.equal(solicitudGemini.response_format.mime_type, 'application/json');
+  assert.equal(solicitudGemini.generation_config.thinking_level, undefined);
   assert.equal(solicitudGemini.input[0].text.includes('Quiero un fade bajo ondulado.'), true);
   assert.equal(
     llamadas.some(({ url }) =>
@@ -331,7 +332,9 @@ test('registra errores upstream sin guardar ni mostrar el prompt, mensaje o clav
   assert.deepEqual(errores, [[
     'asistente_gemini_http_error',
     {
+      model: 'gemini-3.1-flash-lite',
       httpStatus: 429,
+      dailyQuotaExhausted: false,
       upstreamCode: 'HTTP_429',
       messageCategory: 'quota',
       topLevelKeys: ['error'],
@@ -387,14 +390,16 @@ test('clasifica el HTTP 503 del proveedor sin registrar su mensaje bruto', async
   assert.equal(JSON.stringify(errores).includes('Service temporarily unavailable.'), false);
 });
 
-test('recupera una respuesta válida tras dos errores HTTP 503 con espera progresiva', async () => {
+test('usa el modelo de respaldo tras agotar el reintento HTTP 503 dentro del presupuesto', async () => {
   const { fetchImpl } = crearFetchMock();
   const esperas = [];
+  const modelos = [];
   let ahora = 1_000;
   let intentosGemini = 0;
   const fetchConIntermitencia = async (input, init) => {
     if (new URL(input).pathname === '/v1beta/interactions') {
       intentosGemini += 1;
+      modelos.push(JSON.parse(init.body).model);
       if (intentosGemini < 3) {
         return Response.json({ error: { code: 503, message: 'UNAVAILABLE' } }, { status: 503 });
       }
@@ -419,17 +424,24 @@ test('recupera una respuesta válida tras dos errores HTTP 503 con espera progre
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).propuesta, propuestaValida);
   assert.equal(intentosGemini, 3);
-  assert.deepEqual(esperas, [1_000, 2_000]);
+  assert.deepEqual(esperas, [1_000]);
+  assert.deepEqual(modelos, [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+  ]);
 });
 
-test('respeta Retry-After en respuestas HTTP 429', async () => {
+test('usa el modelo de respaldo sin reintentar un HTTP 429', async () => {
   const { fetchImpl } = crearFetchMock();
   const esperas = [];
+  const modelos = [];
   let ahora = 1_000;
   let intentosGemini = 0;
   const fetchConLimite = async (input, init) => {
     if (new URL(input).pathname === '/v1beta/interactions') {
       intentosGemini += 1;
+      modelos.push(JSON.parse(init.body).model);
       if (intentosGemini === 1) {
         return Response.json(
           { error: { code: 429, message: 'RESOURCE_EXHAUSTED' } },
@@ -442,6 +454,96 @@ test('respeta Retry-After en respuestas HTTP 429', async () => {
   const handler = createAsistenteHandler({
     ...config,
     fetchImpl: fetchConLimite,
+    nowImpl: () => ahora,
+    sleepImpl: async (milliseconds) => {
+      esperas.push(milliseconds);
+      ahora += milliseconds;
+    },
+  });
+
+  const response = await handler(crearRequest({
+    modalidad: 'texto',
+    texto: 'Quiero un corte clásico corto.',
+  }));
+
+  assert.equal(response.status, 200);
+  assert.equal(intentosGemini, 2);
+  assert.deepEqual(esperas, []);
+  assert.deepEqual(modelos, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+});
+
+test('no reintenta un modelo cuando la respuesta indica cuota diaria agotada', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const advertencias = [];
+  const modelos = [];
+  let ahora = 1_000;
+  const fetchConCuotaDiaria = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      const modelo = JSON.parse(init.body).model;
+      modelos.push(modelo);
+      if (modelo === 'gemini-3.5-flash-lite') {
+        return Response.json({
+          error: {
+            code: 429,
+            status: 'RESOURCE_EXHAUSTED',
+            message: 'Quota exceeded.',
+            details: [{
+              violations: [{
+                quotaMetric: 'generate_requests_per_day_per_project_per_model',
+              }],
+            }],
+          },
+        }, { status: 429 });
+      }
+    }
+    return fetchImpl(input, init);
+  };
+  const consoleWarnOriginal = console.warn;
+  console.warn = (...args) => advertencias.push(args);
+  let response;
+  try {
+    const handler = createAsistenteHandler({
+      ...config,
+      fetchImpl: fetchConCuotaDiaria,
+      nowImpl: () => ahora,
+      sleepImpl: async (milliseconds) => {
+        ahora += milliseconds;
+      },
+    });
+    response = await handler(crearRequest({
+      modalidad: 'texto',
+      texto: 'Quiero un corte clásico corto.',
+    }));
+  } finally {
+    console.warn = consoleWarnOriginal;
+  }
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(modelos, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+  assert.equal(advertencias[0][1].dailyQuotaExhausted, true);
+  assert.equal(ahora, 1_000);
+});
+
+test('respeta Retry-After al reintentar un HTTP 503', async () => {
+  const { fetchImpl } = crearFetchMock();
+  const esperas = [];
+  let ahora = 1_000;
+  let intentosGemini = 0;
+  const fetchConRetryAfter = async (input, init) => {
+    if (new URL(input).pathname === '/v1beta/interactions') {
+      intentosGemini += 1;
+      if (intentosGemini === 1) {
+        return Response.json(
+          { error: { code: 503, message: 'UNAVAILABLE' } },
+          { status: 503, headers: { 'Retry-After': '7' } },
+        );
+      }
+    }
+    return fetchImpl(input, init);
+  };
+  const handler = createAsistenteHandler({
+    ...config,
+    fetchImpl: fetchConRetryAfter,
     nowImpl: () => ahora,
     sleepImpl: async (milliseconds) => {
       esperas.push(milliseconds);
@@ -513,7 +615,7 @@ test('reintenta fallos de transporte y no reintenta errores HTTP permanentes', a
   assert.equal(intentosPermanentes, 1);
 });
 
-test('no excede tres intentos ni espera un Retry-After que supera el presupuesto total', async () => {
+test('limita el reintento y el failover cuando Retry-After excede el presupuesto', async () => {
   const { fetchImpl } = crearFetchMock();
   const esperas = [];
   let ahora = 1_000;
@@ -544,7 +646,7 @@ test('no excede tres intentos ni espera un Retry-After que supera el presupuesto
 
   assert.equal(response.status, 503);
   assert.equal(intentosGemini, 3);
-  assert.deepEqual(esperas, [1_000, 2_000]);
+  assert.deepEqual(esperas, [1_000]);
 
   intentosGemini = 0;
   const fetchConRetryAfterLargo = async (input, init) => {
@@ -569,7 +671,7 @@ test('no excede tres intentos ni espera un Retry-After que supera el presupuesto
   }));
 
   assert.equal(respuestaConRetryAfterLargo.status, 503);
-  assert.equal(intentosGemini, 1);
+  assert.equal(intentosGemini, 2);
 });
 
 test('cierra el presupuesto de reintentos antes del límite de ejecución de Supabase', async () => {

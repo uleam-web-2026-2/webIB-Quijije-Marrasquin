@@ -1,5 +1,11 @@
 # Asistente con IA — Hito 3
 
+> Estado vigente (6 de diciembre de 2026): Gemini 3.5 Flash Lite es el modelo
+> principal y Gemini 3.1 Flash Lite el respaldo. El failover está cubierto por
+> pruebas automatizadas; las llamadas reales documentadas abajo respondieron
+> con el modelo principal. No se afirma que el respaldo se haya activado en
+> producción.
+
 ## Alcance y arquitectura
 
 El asistente ofrece tres entradas en **Personalizar corte**: texto libre, una fotografía de referencia o un archivo de audio describiendo el corte. Gemini propone valores para los campos existentes: estilo base, degradado, longitud, textura, diseño lateral, nuca, barba y observaciones.
@@ -9,7 +15,8 @@ Formulario Svelte
   └─ cliente autenticado Supabase JS
       └─ Edge Function `asistente` (JWT + perfil cliente)
           ├─ consulta de solo lectura a `estilos_base`
-          └─ Gemini Interactions API (`gemini-3.6-flash`, `store: false`)
+          └─ Gemini Interactions API (`gemini-3.5-flash-lite`;
+             respaldo `gemini-3.1-flash-lite`; `store: false`)
 ```
 
 - El navegador invoca la Edge Function usando la sesión de Supabase. La función vuelve a validar el token con Auth, exige un perfil cliente único mediante `hito3_obtener_mi_cliente()` y rechaza usuarios que también tengan perfil de barbería mediante `hito3_obtener_mi_barberia()`.
@@ -118,6 +125,67 @@ Fuentes oficiales consultadas:
 - [Modelo Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash)
 - [Límites de Supabase Edge Functions](https://supabase.com/docs/guides/functions/limits)
 - [Códigos HTTP de Supabase Edge Functions](https://supabase.com/docs/guides/functions/status-codes)
+
+### Cambio de modelos y resultados actuales (6 de diciembre de 2026)
+
+El proyecto usa ahora `gemini-3.5-flash-lite` como modelo principal y
+`gemini-3.1-flash-lite` como respaldo, ambos mediante Interactions API con
+respuesta JSON estructurada y `store: false`. Se retiró
+`thinking_level`, que no es necesario para estas solicitudes. La clave sigue
+exclusivamente en los secretos de Supabase; no se leyeron ni cambiaron claves.
+No se activó facturación. Los límites mostrados en AI Studio y comunicados por
+el responsable para ambos modelos son 15 RPM, 250.000 TPM y 500 RPD.
+
+El presupuesto de Gemini se limita a 75 segundos: el principal dispone de
+hasta 50 segundos, una repetición adicional tras un error transitorio y una
+pausa base de 1 segundo; el respaldo dispone de la reserva restante (25
+segundos) y un intento. Se respeta `Retry-After` para errores 503 solo si cabe
+en el presupuesto. Un 429 no provoca una repetición del mismo modelo: se intenta
+el respaldo una vez. Los errores permanentes de autenticación o solicitud no
+activan el failover. Si el proveedor identifica agotamiento diario, no se
+reintenta el principal. El límite total sigue por debajo del máximo documentado
+de 150 segundos de ejecución para Supabase Free; el timeout del cliente deja
+margen para procesar la respuesta.
+
+Después del despliegue autorizado de `asistente` (versión 10, `verify_jwt`
+activo), se realizaron cinco solicitudes consecutivas por modalidad en
+producción, espaciadas para respetar 15 RPM. Las 15 devolvieron HTTP 200 y los
+registros sanitizados identificaron el modelo principal:
+
+| Modalidad | HTTP | Latencias de las cinco solicitudes (ms) |
+|---|---|---|
+| Texto | 200 × 5 | 4356, 1985, 1780, 1689, 1632 |
+| Fotografía PNG sintética | 200 × 5 | 2178, 1640, 1790, 1835, 2008 |
+| Audio WAV sintético | 200 × 5 | 2246, 3201, 1815, 2253, 1884 |
+
+Se hicieron llamadas reales adicionales para obtener las capturas: texto
+HTTP 200 (3147 ms), fotografía HTTP 200 (3166 ms) y audio HTTP 200 (2426 ms).
+Las propuestas de fotografía y audio se revisaron sin guardar. En el flujo de
+texto se aplicó la propuesta, se editó y se guardó explícitamente el diseño
+sintético `QA Gemini Lite CR7 1796591022111`; la aplicación indicó que quedó
+sincronizado con Supabase. Gemini no guarda automáticamente las propuestas.
+Las capturas actuales del resultado están en
+`capturas/asistente-texto-gemini-lite.png`,
+`capturas/asistente-fotografia-gemini-lite.png` y
+`capturas/asistente-audio-gemini-lite.png`.
+
+La suite `test:asistente` contiene 21 casos; incluye failover por 503 y 429,
+cuota diaria, `Retry-After`, fallos permanentes y límites de presupuesto. Estas
+pruebas simulan respuestas de proveedor para ejercer el respaldo. Ningún error
+real activó el modelo alternativo durante las solicitudes de producción, por
+lo que su disponibilidad está verificada por pruebas automatizadas, no por una
+respuesta en vivo del respaldo. También pasaron `npm run check:asistente`,
+`npm run check` (cero errores y advertencias), `npm run build`,
+`npm run test:offline` (4/4), `npm run test:analitica` (3/3),
+`npm run test:tracking` (3/3) y `git diff --check`.
+
+Render no requiere un cambio de frontend para este ajuste: las solicitudes
+autenticadas se ejecutaron contra `https://corte-ideal.onrender.com/`; el
+cliente no se modificó. No se volvió a desplegar Supabase durante esta
+verificación.
+
+- [Modelo Gemini 3.5 Flash Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+- [Modelo Gemini 3.1 Flash Lite](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite)
 - [Códigos de error de Supabase Edge Functions](https://supabase.com/docs/guides/functions/error-codes)
 
 El primer intento de despliegue desde la CLI quedó detenido por el control de consentimiento y no cambió el proyecto. Posteriormente, el usuario confirmó que autorizó y ejecutó manualmente el despliegue de la Edge Function y el push normal de la rama. El estado actual de ambas publicaciones se verificó por separado en la continuación documentada al final de este archivo.

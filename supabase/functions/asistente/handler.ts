@@ -7,10 +7,12 @@ import {
 } from './contract.ts';
 
 const maxRequestBytes = 12 * 1024 * 1024;
-const modeloGemini = 'gemini-3.6-flash';
+const modeloGeminiPrincipal = 'gemini-3.5-flash-lite';
+const modeloGeminiRespaldo = 'gemini-3.1-flash-lite';
 const geminiRequestTimeoutMs = 25_000;
 const geminiTotalTimeoutMs = 75_000;
-const geminiRetryDelaysMs = [1_000, 2_000];
+const geminiFallbackReserveMs = 25_000;
+const geminiRetryDelaysMs = [1_000];
 const geminiRetryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const origenesLocales = [
   'http://127.0.0.1:4173',
@@ -27,6 +29,11 @@ interface AsistenteConfig {
   fetchImpl?: typeof fetch;
   nowImpl?: () => number;
   sleepImpl?: (milliseconds: number) => Promise<void>;
+}
+
+interface GeminiResultado {
+  response: Response;
+  data: unknown;
 }
 
 class ErrorAsistente extends Error {
@@ -157,6 +164,24 @@ function resumirErrorGemini(valor: unknown): {
   };
 }
 
+function esCuotaDiariaAgotadaGemini(valor: unknown): boolean {
+  if (!esObjeto(valor) || !esObjeto(valor.error)) return false;
+  const error = valor.error;
+  const detalles = Array.isArray(error.details) ? error.details : [];
+  const identificadoresCuota = detalles.flatMap((detalle) => {
+    if (!esObjeto(detalle) || !Array.isArray(detalle.violations)) return [];
+    return detalle.violations.flatMap((violacion) =>
+      esObjeto(violacion)
+        ? [violacion.quotaMetric, violacion.quotaId]
+        : []);
+  }).filter((identificador): identificador is string => typeof identificador === 'string');
+  const texto = [error.status, error.message, ...identificadoresCuota]
+    .filter((parte): parte is string => typeof parte === 'string')
+    .join(' ')
+    .toLowerCase();
+  return /requests?[_\s-]*per[_\s-]*day|requests?perday|daily.{0,32}quota|quota.{0,32}daily|rpd/.test(texto);
+}
+
 function obtenerOrigenes(config: AsistenteConfig): Set<string> {
   if (config.allowedOrigins === undefined) return new Set(origenesLocales);
   return new Set(config.allowedOrigins.split(',').map((origen) => origen.trim()).filter(Boolean));
@@ -260,17 +285,17 @@ async function obtenerGeminiConReintentos(
   fetchImpl: typeof fetch,
   now: () => number,
   sleep: (milliseconds: number) => Promise<void>,
-): Promise<{ response: Response; data: unknown }> {
-  const deadline = now() + geminiTotalTimeoutMs;
-
+  deadline: number,
+  maxReintentos: number,
+): Promise<GeminiResultado | null> {
   const esperarAntesDeReintentar = async (
     intento: number,
     retryAfter: string | null,
   ): Promise<boolean> => {
-    if (intento >= geminiRetryDelaysMs.length) return false;
+    if (intento >= maxReintentos) return false;
     const restante = deadline - now();
     const espera = Math.max(
-      geminiRetryDelaysMs[intento],
+      geminiRetryDelaysMs[intento] ?? 0,
       obtenerRetryAfterMs(retryAfter, now()) ?? 0,
     );
     if (espera >= restante) return false;
@@ -278,7 +303,7 @@ async function obtenerGeminiConReintentos(
     return now() < deadline;
   };
 
-  for (let intento = 0; intento <= geminiRetryDelaysMs.length; intento += 1) {
+  for (let intento = 0; intento <= maxReintentos; intento += 1) {
     const restante = deadline - now();
     if (restante <= 0) break;
 
@@ -290,7 +315,7 @@ async function obtenerGeminiConReintentos(
       });
     } catch {
       if (await esperarAntesDeReintentar(intento, null)) continue;
-      throw new ErrorAsistente(503, 'El servicio de asistencia no está disponible en este momento.');
+      return null;
     }
 
     let data: unknown;
@@ -298,15 +323,20 @@ async function obtenerGeminiConReintentos(
       data = await response.json();
     } catch {
       if (
+        response.status !== 429 &&
         geminiRetryableStatuses.has(response.status) &&
         await esperarAntesDeReintentar(intento, response.headers.get('retry-after'))
       ) {
         continue;
       }
+      if (response.status === 429 || geminiRetryableStatuses.has(response.status)) {
+        return { response, data: null };
+      }
       throw new ErrorAsistente(502, 'El servicio externo devolvió una respuesta no válida.');
     }
 
     if (
+      response.status !== 429 &&
       geminiRetryableStatuses.has(response.status) &&
       await esperarAntesDeReintentar(intento, response.headers.get('retry-after'))
     ) {
@@ -315,7 +345,18 @@ async function obtenerGeminiConReintentos(
     return { response, data };
   }
 
-  throw new ErrorAsistente(503, 'El servicio de asistencia no está disponible en este momento.');
+  return null;
+}
+
+function debeUsarModeloRespaldo(resultado: GeminiResultado | null): boolean {
+  if (!resultado) return true;
+  const { response, data } = resultado;
+  const categoria = resumirErrorGemini(data).messageCategory;
+  return response.status === 429 ||
+    geminiRetryableStatuses.has(response.status) ||
+    categoria === 'quota' ||
+    categoria === 'provider_unavailable' ||
+    categoria === 'model';
 }
 
 function construirEntradaGemini(entrada: EntradaAsistente, estilosBase: string[]) {
@@ -469,43 +510,86 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
         throw new ErrorAsistente(503, 'El catálogo de estilos no está disponible.');
       }
 
-      let gemini: { response: Response; data: unknown };
+      let gemini: GeminiResultado | null;
+      let modeloGeminiUsado = modeloGeminiPrincipal;
+      const ahora = config.nowImpl ?? Date.now;
+      const dormir = config.sleepImpl ?? ((milliseconds: number) =>
+        new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+      const deadlineGemini = ahora() + geminiTotalTimeoutMs;
+      const deadlinePrincipal = deadlineGemini - geminiFallbackReserveMs;
+      const solicitudBase = {
+        input: construirEntradaGemini(entrada, estilosBase),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: crearEsquemaRespuesta(estilosBase),
+        },
+        store: false,
+        generation_config: { max_output_tokens: 700 },
+      };
+      const crearSolicitudGemini = (modelo: string): RequestInit => ({
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': config.geminiApiKey!,
+          'Api-Revision': '2026-05-20',
+        },
+        body: JSON.stringify({ model: modelo, ...solicitudBase }),
+      });
       try {
         gemini = await obtenerGeminiConReintentos(
           'https://generativelanguage.googleapis.com/v1beta/interactions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': config.geminiApiKey,
-              'Api-Revision': '2026-05-20',
-            },
-            body: JSON.stringify({
-              model: modeloGemini,
-              input: construirEntradaGemini(entrada, estilosBase),
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: crearEsquemaRespuesta(estilosBase),
-              },
-              store: false,
-              generation_config: { thinking_level: 'minimal', max_output_tokens: 700 },
-            }),
-          },
+          crearSolicitudGemini(modeloGeminiPrincipal),
           fetchImpl,
-          config.nowImpl ?? Date.now,
-          config.sleepImpl ?? ((milliseconds) =>
-            new Promise<void>((resolve) => setTimeout(resolve, milliseconds))),
+          ahora,
+          dormir,
+          deadlinePrincipal,
+          geminiRetryDelaysMs.length,
         );
+        if (debeUsarModeloRespaldo(gemini)) {
+          const resumenPrincipal = gemini
+            ? resumirErrorGemini(gemini.data)
+            : null;
+          console.warn('asistente_gemini_fallback', {
+            primaryModel: modeloGeminiPrincipal,
+            fallbackModel: modeloGeminiRespaldo,
+            primaryStatus: gemini?.response.status ?? 'transport_error',
+            reason: gemini?.response.status === 429 || resumenPrincipal?.messageCategory === 'quota'
+              ? 'quota_or_rate_limit'
+              : resumenPrincipal?.messageCategory === 'model'
+              ? 'model_unavailable'
+              : 'transient_or_provider_unavailable',
+            dailyQuotaExhausted: esCuotaDiariaAgotadaGemini(gemini?.data),
+          });
+          if (deadlineGemini - ahora() >= geminiRequestTimeoutMs) {
+            modeloGeminiUsado = modeloGeminiRespaldo;
+            gemini = await obtenerGeminiConReintentos(
+              'https://generativelanguage.googleapis.com/v1beta/interactions',
+              crearSolicitudGemini(modeloGeminiRespaldo),
+              fetchImpl,
+              ahora,
+              dormir,
+              deadlineGemini,
+              0,
+            );
+          } else {
+            gemini = null;
+          }
+        }
       } catch (error) {
         console.error('asistente_gemini_transport_error', {
           responseStatus: error instanceof ErrorAsistente ? error.estado : 'unexpected',
         });
         throw error;
       }
+      if (!gemini) {
+        throw new ErrorAsistente(503, 'El servicio de asistencia no está disponible en este momento.');
+      }
       if (!gemini.response.ok) {
         console.error('asistente_gemini_http_error', {
+          model: modeloGeminiUsado,
           httpStatus: gemini.response.status,
+          dailyQuotaExhausted: esCuotaDiariaAgotadaGemini(gemini.data),
           ...resumirErrorGemini(gemini.data),
         });
         const estado = geminiRetryableStatuses.has(gemini.response.status) ? 503 : 502;
@@ -538,6 +622,7 @@ export function createAsistenteHandler(config: AsistenteConfig): (request: Reque
         throw new ErrorAsistente(502, 'Gemini devolvió opciones que no están disponibles.');
       }
 
+      console.info('asistente_gemini_success', { model: modeloGeminiUsado });
       return respuesta({ propuesta }, 200, origen, origenes);
     } catch (error) {
       if (error instanceof ErrorAsistente) {
