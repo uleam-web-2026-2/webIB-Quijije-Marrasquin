@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "test:offline": "node --experimental-strip-types --test src/lib/reconciliacionOffline.test.mjs",
+    "test:offline": "node --experimental-strip-types --test src/lib/reconciliacionOffline.test.mjs src/lib/offlineDb.test.mjs src/lib/flujoFinalizarDiseno.test.mjs",
     "test:asistente": "node --experimental-strip-types --test supabase/functions/asistente/handler.test.mjs",
     "test:analitica": "node --experimental-strip-types --test src/lib/analitica.test.mjs",
     "test:tracking": "node --experimental-strip-types --test src/cupon.test.mjs",

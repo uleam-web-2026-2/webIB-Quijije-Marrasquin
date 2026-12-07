@@ -110,6 +110,32 @@ function copiarDisenoLocal(diseno: DiseñoCorte): DiseñoCorte {
   };
 }
 
+const camposDisenoLocal: readonly (keyof DiseñoCorte)[] = [
+  'id',
+  'cliente',
+  'nombreDiseño',
+  'estiloBase',
+  'tipoDegradado',
+  'longitudSuperior',
+  'textura',
+  'diseñoLateral',
+  'terminacionNuca',
+  'estiloBarba',
+  'observaciones',
+  'estado',
+  'creadoEn',
+  'actualizadoEn',
+];
+
+export function sonDisenosLocalesEquivalentes(
+  esperado: DiseñoCorte,
+  recuperado: unknown,
+): boolean {
+  if (typeof recuperado !== 'object' || recuperado === null) return false;
+  const campos = recuperado as Record<string, unknown>;
+  return camposDisenoLocal.every((campo) => campos[campo] === esperado[campo]);
+}
+
 function transaccion<T>(
   nombres: string | string[],
   modo: IDBTransactionMode,
@@ -250,8 +276,7 @@ export async function verificarMigracionDisenosLocales(
   const guardados = new Map(registros.map((registro) => [registro.idDiseno, registro.diseno]));
   const verificados = disenos.every((diseno) => {
     const recuperado = guardados.get(diseno.id);
-    return recuperado !== undefined &&
-      JSON.stringify(recuperado) === JSON.stringify(diseno);
+    return sonDisenosLocalesEquivalentes(diseno, recuperado);
   });
   if (!verificados) {
     throw new Error('La migración local no pudo verificar todos los diseños; localStorage se conservó intacto.');

@@ -46,7 +46,7 @@ export type NuevoDisenoCorte = Pick<
   | 'estilo_barba'
   | 'observaciones'
   | 'estado_diseno'
->;
+> & Partial<Pick<DisenoCorte, 'id_diseno'>>;
 
 export async function obtenerEstilosBase(): Promise<ResultadoEstilosBase> {
   const url = new URL('/rest/v1/estilos_base', `${supabaseUrl.replace(/\/+$/, '')}/`);

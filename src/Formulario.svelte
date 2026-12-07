@@ -82,6 +82,7 @@
       diseño: CaracteristicasDiseño,
       disenoActual: DisenoCorteSupabase | null,
       finalizar: boolean,
+      idDisenoLocal: string | null,
     ) => Promise<ResultadoGuardadoSupabase>;
   } = $props();
 
@@ -371,6 +372,10 @@
       void guardarEnSupabase(true);
       return;
     }
+    if (puedeGuardarSupabase) {
+      void guardarEnSupabase(accion === 'finalizar');
+      return;
+    }
 
     intentoGuardarSupabase = false;
     intentoGuardar = true;
@@ -432,34 +437,31 @@
     intentoGuardar = true;
     intentoFinalizar = finalizar;
     intentoGuardarSupabase = true;
-    esError = true;
-    mensaje = '';
+    esError = false;
+    mensaje = finalizar
+      ? 'Finalizando el diseño en Supabase...'
+      : 'Guardando el diseño en Supabase...';
     procesandoGuardadoSupabase = true;
 
     try {
       if (!formulario.nombreDiseño.trim()) {
+        esError = true;
         mensaje = 'Escribe un nombre para el diseño.';
         return;
       }
       if (finalizar && !estaCompleto(formulario)) {
+        esError = true;
         mensaje = 'Completa todas las características obligatorias antes de finalizar.';
         return;
       }
-      if (
-        finalizar &&
-        (!disenoSupabaseSeleccionado ||
-          disenoSupabaseSeleccionado.estado_diseno !== 'Personalizado')
-      ) {
-        mensaje = 'Guarda primero el diseño como Personalizado antes de finalizarlo.';
-        return;
-      }
-
       const resultado = await onGuardarSupabase(
         { ...formulario },
         disenoSupabaseSeleccionado,
         finalizar,
+        disenoSupabaseSeleccionado ? null : idEdicion,
       );
       if (resultado.error || !resultado.diseno) {
+        esError = true;
         mensaje = resultado.error ?? 'No se pudo guardar el diseño en Supabase.';
         return;
       }
@@ -477,6 +479,7 @@
             ? 'Borrador guardado en Supabase. Completa las características y guárdalo de nuevo para marcarlo como Personalizado.'
             : 'Diseño guardado en Supabase correctamente.';
     } catch (error) {
+      esError = true;
       mensaje = error instanceof Error
         ? `No se pudo guardar el diseño en Supabase: ${error.message}`
         : 'No se pudo guardar el diseño en Supabase. Revisa tu conexión e inténtalo nuevamente.';
@@ -699,11 +702,25 @@
       <p class={esError ? 'mensaje-error' : ''} role={esError ? 'alert' : 'status'}>{mensaje}</p>
     {/if}
 
-    <button type="submit" name="accion" value="guardar" disabled={idEdicionSupabase !== null}>
-      Guardar diseño
+    <button
+      type="submit"
+      name="accion"
+      value="guardar"
+      disabled={procesandoGuardadoSupabase || (idEdicionSupabase !== null && !puedeGuardarSupabase)}
+    >
+      {puedeGuardarSupabase && procesandoGuardadoSupabase && !intentoFinalizar
+        ? 'Guardando diseño...'
+        : 'Guardar diseño'}
     </button>
-    <button type="submit" name="accion" value="finalizar" disabled={idEdicionSupabase !== null}>
-      Finalizar diseño
+    <button
+      type="submit"
+      name="accion"
+      value="finalizar"
+      disabled={procesandoGuardadoSupabase || (idEdicionSupabase !== null && !puedeGuardarSupabase)}
+    >
+      {puedeGuardarSupabase && procesandoGuardadoSupabase && intentoFinalizar
+        ? 'Finalizando diseño...'
+        : 'Finalizar diseño'}
     </button>
     {#if puedeGuardarSupabase}
       <button
@@ -712,7 +729,9 @@
         value="guardar-supabase"
         disabled={procesandoGuardadoSupabase}
       >
-        {procesandoGuardadoSupabase ? 'Guardando en Supabase...' : 'Guardar en Supabase'}
+        {procesandoGuardadoSupabase && !intentoFinalizar
+          ? 'Guardando en Supabase...'
+          : 'Guardar en Supabase'}
       </button>
       {#if disenoSupabaseSeleccionado?.estado_diseno === 'Personalizado'}
         <button
@@ -721,7 +740,9 @@
           value="finalizar-supabase"
           disabled={procesandoGuardadoSupabase}
         >
-          {procesandoGuardadoSupabase ? 'Finalizando en Supabase...' : 'Finalizar en Supabase'}
+          {procesandoGuardadoSupabase && intentoFinalizar
+            ? 'Finalizando en Supabase...'
+            : 'Finalizar en Supabase'}
         </button>
       {/if}
     {/if}

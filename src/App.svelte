@@ -84,6 +84,7 @@
   } from './lib/offlineDb';
   import { reintentarOperacionOffline, sincronizarOperacionesOffline } from './lib/sincronizacionOffline';
   import { explicarErrorAutenticacion } from './lib/authMensajes';
+  import { finalizarDisenoEnSupabase } from './lib/flujoFinalizarDiseno';
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
@@ -585,6 +586,7 @@
     disenoActual: DisenoCorteSupabase | null,
     userId: string,
     idConflicto: string | null = null,
+    idDisenoNuevo?: string,
   ): Promise<{ diseno?: DisenoCorteSupabase; error?: string; estadoLocal?: 'pendiente' }> {
     if (!datos.nombreDiseño.trim()) {
       return { error: 'Escribe un nombre para el diseño antes de guardarlo.' };
@@ -609,7 +611,7 @@
 
     const ahora = new Date().toISOString();
     const datosOperacion = datosOfflineDesdeFormulario(datos);
-    const idDiseno = disenoActual?.id_diseno ?? crypto.randomUUID();
+    const idDiseno = disenoActual?.id_diseno ?? idDisenoNuevo ?? crypto.randomUUID();
     const estado: EstadoDiseno =
       disenoActual?.estado_diseno === 'Personalizado'
         ? 'Personalizado'
@@ -666,6 +668,7 @@
     datos: CaracteristicasDiseño,
     disenoActual: DisenoCorteSupabase | null,
     finalizar: boolean,
+    idDisenoLocal: string | null,
   ): Promise<{ diseno?: DisenoCorteSupabase; error?: string; estadoLocal?: 'pendiente' }> {
     if (creandoDisenoSupabase) {
       return { error: 'Ya se está procesando el guardado en Supabase.' };
@@ -675,6 +678,9 @@
     }
 
     creandoDisenoSupabase = true;
+    let usuarioIdEnProceso: string | null = null;
+    let disenoEnProceso = disenoActual;
+    let disenoObjetivoEnProceso = disenoActual;
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -691,10 +697,12 @@
         actualizarSesion(sessionData.session);
         return { error: 'La sesión cambió. Espera a que se cargue tu perfil e inténtalo nuevamente.' };
       }
+      usuarioIdEnProceso = userData.user.id;
 
       if (sesionCorteIdeal.rol !== 'cliente' || !sesionCorteIdeal.idCliente) {
         return { error: 'Solo una cuenta cliente puede guardar o finalizar sus diseños.' };
       }
+      const idCliente = sesionCorteIdeal.idCliente;
       if (!finalizar) {
         const operacionesActuales = await obtenerOperacionesOffline(userData.user.id);
         const yaEnCola = operacionesActuales.some(
@@ -737,52 +745,160 @@
         estilo_barba: datos.estiloBarba.trim() || null,
         observaciones: datos.observaciones.trim() || null,
       };
+      let disenoObjetivo = disenoActual;
+      if (!disenoObjetivo && idDisenoLocal && diseños.some((diseno) => diseno.id === idDisenoLocal)) {
+        const operacionesPendientes = await obtenerOperacionesOffline(userData.user.id);
+        const idsConOperacionPendiente = new Set(
+          operacionesPendientes
+            .filter((operacion) => operacion.estado !== 'resuelto')
+            .map((operacion) => operacion.idDiseno),
+        );
+        if (idsConOperacionPendiente.has(idDisenoLocal)) {
+          return { error: 'Este diseño tiene cambios pendientes de sincronización. Resuélvelos antes de finalizarlo.' };
+        }
+        const todosConMismoNombre = disenosSupabase.filter(
+          (diseno) =>
+            diseno.nombre_diseno.trim().toLowerCase() === campos.nombre_diseno.toLowerCase(),
+        );
+        const conMismoNombre = disenosSupabase.filter(
+          (diseno) =>
+            diseno.nombre_diseno.trim().toLowerCase() === campos.nombre_diseno.toLowerCase() &&
+            !idsConOperacionPendiente.has(diseno.id_diseno),
+        );
+        const coincidenciasExactas = conMismoNombre.filter(
+          (diseno) =>
+            diseno.id_estilo === campos.id_estilo &&
+            diseno.tipo_degradado === campos.tipo_degradado &&
+            diseno.longitud_superior === campos.longitud_superior &&
+            diseno.textura === campos.textura &&
+            diseno.diseno_lateral === campos.diseno_lateral &&
+            diseno.terminacion_nuca === campos.terminacion_nuca &&
+            diseno.estilo_barba === campos.estilo_barba &&
+            diseno.observaciones === campos.observaciones,
+        );
+        if (coincidenciasExactas.length > 1) {
+          return { error: 'Hay varios diseños de Supabase con estos mismos datos. Selecciona el diseño remoto que quieres finalizar.' };
+        }
+        if (coincidenciasExactas[0]?.estado_diseno === 'Finalizado') {
+          return { error: 'Este diseño ya está Finalizado en Supabase. Selecciónalo directamente para enviarlo a una barbería.' };
+        }
+        if (coincidenciasExactas.length === 1) {
+          disenoObjetivo = coincidenciasExactas[0];
+        } else if (todosConMismoNombre.some((diseno) => idsConOperacionPendiente.has(diseno.id_diseno))) {
+          return { error: 'Hay cambios de un diseño con este nombre pendientes de sincronización. Resuélvelos antes de continuar.' };
+        } else if (conMismoNombre.length > 0) {
+          return { error: 'Ya existe un diseño remoto con ese nombre. Selecciónalo desde Diseños de Supabase antes de editarlo para evitar duplicados.' };
+        }
+      }
+      if (finalizar && !disenoObjetivo) {
+        const existeNombreRemoto = disenosSupabase.some(
+          (diseno) =>
+            diseno.nombre_diseno.trim().toLowerCase() === campos.nombre_diseno.toLowerCase(),
+        );
+        if (existeNombreRemoto) {
+          return { error: 'Ya existe un diseño de Supabase con ese nombre. Selecciónalo antes de finalizar para evitar crear un duplicado.' };
+        }
+      }
+      disenoObjetivoEnProceso = disenoObjetivo;
+      disenoEnProceso = disenoObjetivo;
       let diseno: DisenoCorteSupabase;
 
       if (finalizar) {
-        if (
-          !disenoActual ||
-          disenoActual.estado_diseno !== 'Personalizado' ||
-          !puedeFinalizarDiseno(disenoActual)
-        ) {
-          return { error: 'Solo se puede finalizar un diseño Personalizado y completo.' };
+        if (!estaCompleto(datos) || !estiloSeleccionado) {
+          return { error: 'Completa el estilo base y todas las características obligatorias antes de finalizar.' };
         }
-        const actualizado = await actualizarEstadoDisenoCorte(
-          disenoActual.id_diseno,
-          'Personalizado',
-          disenoActual.actualizado_en,
-          'Finalizado',
+        diseno = await finalizarDisenoEnSupabase(
+          disenoObjetivo,
+          campos,
+          {
+            crearBorrador: async () => {
+              const idDiseno = crypto.randomUUID();
+              const creadoEn = new Date().toISOString();
+              const borradorProvisional: DisenoCorteSupabase = {
+                id_diseno: idDiseno,
+                id_cliente: idCliente,
+                ...campos,
+                estado_diseno: 'Borrador',
+                creado_en: creadoEn,
+                actualizado_en: creadoEn,
+              };
+              disenoEnProceso = borradorProvisional;
+              const borrador = await crearDisenoCorte({
+                id_diseno: idDiseno,
+                id_cliente: idCliente,
+                ...campos,
+                estado_diseno: 'Borrador',
+              });
+              disenoEnProceso = borrador;
+              return borrador;
+            },
+            actualizar: async (actual, nuevosCampos, nuevoEstado) => {
+              if (
+                actual.estado_diseno !== 'Borrador' &&
+                actual.estado_diseno !== 'Personalizado'
+              ) {
+                throw new Error('Solo se puede personalizar un borrador o actualizar un diseño personalizado.');
+              }
+              const actualizado = await actualizarDisenoCorte(
+                actual.id_diseno,
+                actual.estado_diseno,
+                actual.actualizado_en,
+                nuevosCampos,
+                nuevoEstado,
+              );
+              disenoEnProceso = actualizado;
+              return actualizado;
+            },
+            finalizar: async (actual) => {
+              const actualizado = await actualizarEstadoDisenoCorte(
+                actual.id_diseno,
+                'Personalizado',
+                actual.actualizado_en,
+                'Finalizado',
+              );
+              disenoEnProceso = {
+                ...actual,
+                estado_diseno: actualizado.estado_diseno,
+                actualizado_en: actualizado.actualizado_en,
+              };
+              return actualizado;
+            },
+          },
         );
-        diseno = {
-          ...disenoActual,
-          estado_diseno: actualizado.estado_diseno,
-          actualizado_en: actualizado.actualizado_en,
-        };
-      } else if (disenoActual) {
-        if (disenoActual.estado_diseno === 'Finalizado') {
+      } else if (disenoObjetivo) {
+        if (disenoObjetivo.estado_diseno === 'Finalizado') {
           return { error: 'Los diseños finalizados no se pueden modificar.' };
         }
         const nuevoEstado: 'Borrador' | 'Personalizado' =
-          disenoActual.estado_diseno === 'Borrador' && estaCompleto(datos)
+          disenoObjetivo.estado_diseno === 'Borrador' && estaCompleto(datos)
             ? 'Personalizado'
-            : disenoActual.estado_diseno;
+            : disenoObjetivo.estado_diseno;
         diseno = await actualizarDisenoCorte(
-          disenoActual.id_diseno,
-          disenoActual.estado_diseno,
-          disenoActual.actualizado_en,
+          disenoObjetivo.id_diseno,
+          disenoObjetivo.estado_diseno,
+          disenoObjetivo.actualizado_en,
           campos,
           nuevoEstado,
         );
       } else {
-        if (finalizar) {
-          return { error: 'Guarda primero el diseño antes de finalizarlo.' };
-        }
+        const idDiseno = crypto.randomUUID();
+        const creadoEn = new Date().toISOString();
+        disenoEnProceso = {
+          id_diseno: idDiseno,
+          id_cliente: idCliente,
+          ...campos,
+          estado_diseno: 'Borrador',
+          creado_en: creadoEn,
+          actualizado_en: creadoEn,
+        };
         diseno = await crearDisenoCorte({
-          id_cliente: sesionCorteIdeal.idCliente,
+          id_diseno: idDiseno,
+          id_cliente: idCliente,
           ...campos,
           estado_diseno: 'Borrador',
         });
       }
+      disenoEnProceso = diseno;
       await cargarDisenosSupabase(userData.user.id);
       disenoSupabaseSeleccionado = diseno;
       registrarEventoEmbudo(finalizar ? 'design_finalized' : 'design_saved', {
@@ -791,6 +907,20 @@
       return { diseno };
     } catch (error) {
       if (esErrorDeRed(error)) sinConexion = true;
+      const disenoEnProcesoActual = disenoEnProceso;
+      const usuarioIdActual = usuarioIdEnProceso;
+      if (
+        disenoEnProcesoActual &&
+        usuarioIdActual &&
+        usuarioIdActual === sesionCorteIdeal.userId
+      ) {
+        await cargarDisenosSupabase(usuarioIdActual);
+        const remotoRecuperado = disenosSupabase.find(
+          (item) => item.id_diseno === disenoEnProcesoActual.id_diseno,
+        ) ?? null;
+        disenoSupabaseSeleccionado = remotoRecuperado;
+        if (remotoRecuperado) disenoObjetivoEnProceso = remotoRecuperado;
+      }
       if (
         !finalizar &&
         esErrorDeRed(error) &&
@@ -802,8 +932,10 @@
           if (propietarioId && propietarioId === sesionCorteIdeal.userId) {
             const resultadoLocal = await guardarDisenoEnColaOffline(
               datos,
-              disenoActual,
+              disenoObjetivoEnProceso,
               propietarioId,
+              null,
+              disenoObjetivoEnProceso ? undefined : disenoEnProceso?.id_diseno,
             );
             if (resultadoLocal.diseno) {
               registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });

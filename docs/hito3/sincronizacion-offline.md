@@ -21,6 +21,16 @@ No se almacenan contraseñas, tokens Auth en una capa propia, claves privadas ni
 
 `verificarMigracionDisenosLocales()` copia los diseños existentes en `localStorage` a `disenos` con ámbito de dispositivo. Comprueba que cada identificador y contenido pueda leerse de vuelta. La migración es idempotente y nunca borra ni modifica el origen de `localStorage`.
 
+La verificación compara los campos del diseño, no la serialización JSON completa; el orden de las propiedades no cambia el resultado. Esto evita avisos falsos sin limpiar ni sobrescribir datos locales.
+
+## Guardado y finalización autenticados
+
+Para una cuenta cliente autenticada, **Guardar diseño**, **Finalizar diseño** y **Guardar en Supabase** usan el flujo remoto. El guardado sin conexión queda explícitamente pendiente en la cola y no se presenta como confirmado por Supabase. La finalización requiere conexión.
+
+Supabase exige que cada fila nueva empiece como `Borrador`. Al finalizar, la aplicación crea el borrador si hace falta, guarda sus campos como `Personalizado` y aplica la transición optimista `Personalizado → Finalizado`, comprobando la versión recibida en cada paso. La aplicación genera el UUID antes de insertar, por lo que, si se pierde una respuesta, puede volver a cargar la fila por ese identificador y conservar el estado real; si Supabase no puede confirmarlo, no muestra éxito. Los diseños locales antiguos tienen identificadores distintos; solo se asocian a un remoto cuando hay una coincidencia única por nombre y campos. Si la asociación es ambigua, se solicita seleccionar el diseño remoto en vez de adivinar o duplicarlo.
+
+El selector de envío remoto solo incluye diseños `Finalizado` leídos desde Supabase. La demostración local se mantiene separada y nunca representa un envío remoto ni genera una operación pendiente de Supabase.
+
 ## Cola
 
 `encolarOperacionOffline()` escribe de forma transaccional el diseño optimista y su operación. Los registros privados incluyen siempre `propietarioId`; las lecturas, reintentos y borrados reciben el ID del usuario y no enumeran datos de otras cuentas.
