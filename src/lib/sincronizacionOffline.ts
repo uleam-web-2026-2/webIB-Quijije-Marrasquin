@@ -104,16 +104,13 @@ function esDisenoCorte(valor: unknown): valor is DisenoCorte {
 }
 
 function mensajeDeError(error: unknown): string {
-  const detalle = obtenerError(error);
   if (esSesionRechazada(error)) {
     return 'La sesión ya no es válida. Inicia sesión para sincronizar este diseño.';
   }
   if (esConflicto(error)) {
     return 'El diseño cambió en otra sesión. Tu copia local se conservó como conflicto.';
   }
-  return detalle.message
-    ? `No se pudo sincronizar el diseño: ${detalle.message}`
-    : 'No se pudo sincronizar el diseño. Revisa la conexión e inténtalo de nuevo.';
+  return 'No se pudo sincronizar el diseño. Revisa tu conexión o inténtalo de nuevo; los cambios locales se conservaron.';
 }
 
 async function buscarDisenoRemoto(idDiseno: string): Promise<DisenoCorte | null> {
@@ -138,6 +135,43 @@ async function procesarOperacion(
 
     operacionPersistida = { ...operacion, intentada: true };
     await actualizarOperacionOffline(operacionPersistida);
+
+    const remotoExistente = await buscarDisenoRemoto(operacionPersistida.idDiseno);
+    if (remotoExistente?.estado_diseno === 'Finalizado') {
+      const resultadoRemoto = clasificarResultadoAmbiguo(
+        operacionPersistida,
+        remotoExistente,
+      );
+      if (resultadoRemoto === 'sincronizado') {
+        await guardarDisenoRemotoEnIndexedDb(
+          propietarioId,
+          remotoExistente,
+          'sincronizado',
+        );
+        const eliminada = await quitarOperacionOffline(
+          operacionPersistida.idOperacion,
+          propietarioId,
+        );
+        if (!eliminada) {
+          throw new Error('No se pudo completar la sincronización local.');
+        }
+        return 'sincronizado';
+      }
+
+      await actualizarOperacionOffline({
+        ...operacionPersistida,
+        estado: 'conflicto',
+        mensajeError: 'El diseño ya está finalizado. No se modificó y se conservó la copia local.',
+        disenoRemoto: remotoExistente,
+      });
+      await actualizarEstadoDisenoOffline(
+        propietarioId,
+        operacionPersistida.idDiseno,
+        'conflicto',
+      );
+      return 'conflicto';
+    }
+
     const { data, error } = await supabase.rpc('hito3_sincronizar_diseno', {
       p_usuario_id: propietarioId,
       p_id_operacion: operacionPersistida.idOperacion,
@@ -168,10 +202,8 @@ async function procesarOperacion(
     if (conflictoExplicito || esTimeoutUpstream(error)) {
       try {
         disenoRemoto = await buscarDisenoRemoto(operacionPersistida.idDiseno);
-      } catch (errorRemoto) {
-        errorLecturaRemota = errorRemoto instanceof Error
-          ? ` No se pudo recuperar la versión remota: ${errorRemoto.message}`
-          : ' No se pudo recuperar la versión remota.';
+      } catch {
+        errorLecturaRemota = ' No se pudo recuperar la versión remota.';
       }
 
       const resultadoRemoto = clasificarResultadoAmbiguo(operacionPersistida, disenoRemoto);
@@ -302,11 +334,13 @@ async function sincronizarInterno(propietarioId: string): Promise<ResultadoSincr
       (operacion) => operacion.estado === 'pendiente' || operacion.estado === 'reintento',
     ).length;
     if (resultado.sinConexion) {
-      resultado.mensaje = 'Sin conexión con Supabase. Las operaciones pendientes se conservan en este dispositivo.';
+      resultado.mensaje = 'Sin conexión. Los cambios guardados en este dispositivo siguen pendientes.';
     } else if (resultado.requiereAutenticacion) {
       resultado.mensaje = 'La sesión ya no es válida. Inicia sesión con la cuenta propietaria para sincronizar.';
     } else if (resultado.sincronizados > 0) {
-      resultado.mensaje = `${resultado.sincronizados} operación(es) confirmada(s) por Supabase.`;
+      resultado.mensaje = resultado.sincronizados === 1
+        ? '1 diseño guardado y sincronizado.'
+        : `${resultado.sincronizados} diseños guardados y sincronizados.`;
     } else if (resultado.conflictos > 0) {
       resultado.mensaje = 'Hay diseños en conflicto. Tu trabajo local se conservó y requiere resolución.';
     } else if (resultado.errores > 0) {

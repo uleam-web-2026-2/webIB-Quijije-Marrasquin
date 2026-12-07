@@ -105,10 +105,6 @@
   let disenoSupabaseSeleccionado = $state<DisenoCorteSupabase | null>(null);
   let cargandoDisenosSupabase = $state(false);
   let errorDisenosSupabase = $state('');
-  let actualizandoEstadoDisenoId = $state<string | null>(null);
-  let mensajeActualizacionEstado = $state('');
-  let errorActualizacionEstado = $state(false);
-  let requiereRecargaDisenos = $state(false);
   let filtroDisenosSupabase = $state<FiltroEstadoDiseno>('Todos');
   let errorFiltroDisenosSupabase = $state('');
   let disenosSupabaseFiltrados = $derived(
@@ -224,10 +220,9 @@
       if (sesionCorteIdeal.userId !== userId) return;
       operacionesOffline = await obtenerOperacionesOffline(userId);
       programarReintentoAutomatico(userId);
-    } catch (error) {
-      errorAlmacenamientoOffline = error instanceof Error
-        ? `No se pudo leer la cola local: ${error.message}`
-        : 'No se pudo leer la cola local.';
+    } catch {
+      errorAlmacenamientoOffline =
+        'No se pudo revisar la sincronización local. Los cambios guardados permanecen en este dispositivo.';
     }
   }
 
@@ -279,9 +274,9 @@
     const operacion = operacionesOffline.find(
       (item) => item.idDiseno === idDiseno && item.estado !== 'resuelto',
     );
-    if (!operacion) return 'Sincronizado con Supabase';
+    if (!operacion) return 'Guardado';
     if (operacion.estado === 'conflicto') return 'Conflicto: copia local conservada';
-    if (operacion.estado === 'error') return `Error: ${operacion.mensajeError ?? 'requiere atención'}`;
+    if (operacion.estado === 'error') return 'No se pudo sincronizar; inténtalo de nuevo';
     return 'Pendiente de sincronización';
   }
 
@@ -298,11 +293,10 @@
       if (sesionCorteIdeal.userId === userId && resultado.sincronizados > 0) {
         await cargarDisenosSupabase(userId);
       }
-    } catch (error) {
+    } catch {
       errorSincronizacion = true;
-      mensajeSincronizacion = error instanceof Error
-        ? `No se pudo procesar la cola local: ${error.message}`
-        : 'No se pudo procesar la cola local.';
+      mensajeSincronizacion =
+        'No se pudo procesar la sincronización. Tus cambios siguen guardados en este dispositivo.';
     } finally {
       sincronizandoOffline = false;
     }
@@ -351,16 +345,9 @@
         } else {
           throw error;
         }
-      } catch (errorCopia) {
+      } catch {
         if (esErrorDeRed(error)) sinConexion = true;
-        const detalleOriginal = error instanceof Error
-          ? error.message
-          : 'Error desconocido';
-        const detalleCopia = errorCopia instanceof Error &&
-          errorCopia !== error
-          ? ` No se pudo leer la copia almacenada: ${errorCopia.message}`
-          : '';
-        errorEstilos = `No se pudieron cargar los estilos desde Supabase: ${detalleOriginal}.${detalleCopia}`;
+        errorEstilos = 'No se pudieron cargar los estilos. Revisa tu conexión e inténtalo de nuevo.';
         avisoDatosAlmacenados = '';
       }
     } finally {
@@ -412,15 +399,13 @@
           const locales = await cargarDisenosOffline(userId);
           if (locales.length > 0) {
             disenosSupabase = combinarDisenosOffline([], locales, userId);
-            mensajeSincronizacion = 'Mostrando diseños guardados localmente. Su estado remoto no se ha confirmado.';
+            mensajeSincronizacion = 'Mostrando los diseños guardados en este dispositivo. Su estado en línea no se ha confirmado.';
           } else {
             throw new Error('No hay diseños almacenados para esta cuenta.');
           }
-        } catch (errorLocal) {
-          const detalleRemoto = error instanceof Error ? error.message : 'Error desconocido';
-          const detalleLocal = errorLocal instanceof Error ? errorLocal.message : 'Error desconocido';
+        } catch {
           errorDisenosSupabase =
-            `No se pudieron cargar los diseños remotos (${detalleRemoto}) ni la copia local (${detalleLocal}).`;
+            'No se pudieron cargar tus diseños. Revisa tu conexión e inténtalo de nuevo.';
         }
       }
     } finally {
@@ -437,9 +422,7 @@
       errorBarberiasSupabase = '';
     } catch (error) {
       if (esErrorDeRed(error)) sinConexion = true;
-      errorBarberiasSupabase = error instanceof Error
-        ? `No se pudieron cargar las barberías desde Supabase: ${error.message}`
-        : 'No se pudieron cargar las barberías desde Supabase.';
+      errorBarberiasSupabase = 'No se pudieron cargar las barberías. Revisa tu conexión e inténtalo de nuevo.';
     }
   }
 
@@ -464,11 +447,9 @@
           enviosBarberiaSupabase = resultado;
         }
       }
-    } catch (error) {
+    } catch {
       if (sesionCorteIdeal.userId === userId) {
-        errorEnviosSupabase = error instanceof Error
-          ? `No se pudieron cargar los envíos desde Supabase: ${error.message}`
-          : 'No se pudieron cargar los envíos desde Supabase.';
+        errorEnviosSupabase = 'No se pudieron cargar tus envíos. Revisa tu conexión e inténtalo de nuevo.';
       }
     } finally {
       if (sesionCorteIdeal.userId === userId) {
@@ -660,7 +641,7 @@
     ];
     disenoSupabaseSeleccionado = optimista;
     await actualizarColaOffline(userId);
-    mensajeSincronizacion = 'Diseño guardado localmente. Pendiente de confirmación de Supabase.';
+    mensajeSincronizacion = 'Diseño guardado en este dispositivo. Pendiente de sincronización.';
     errorSincronizacion = false;
     return { diseno: optimista, estadoLocal: 'pendiente' };
   }
@@ -672,10 +653,10 @@
     idDisenoLocal: string | null,
   ): Promise<{ diseno?: DisenoCorteSupabase; error?: string; estadoLocal?: 'pendiente' }> {
     if (creandoDisenoSupabase) {
-      return { error: 'Ya se está procesando el guardado en Supabase.' };
+      return { error: 'Ya se está guardando tu diseño. Espera un momento.' };
     }
     if (finalizar && typeof navigator !== 'undefined' && !navigator.onLine) {
-      return { error: 'Finalizar un diseño requiere conexión y confirmación de Supabase.' };
+      return { error: 'Conéctate a Internet para finalizar. El borrador y los cambios pendientes se conservaron.' };
     }
 
     creandoDisenoSupabase = true;
@@ -686,7 +667,7 @@
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       if (!sessionData.session) {
-        return { error: 'Inicia sesión con una cuenta autorizada para guardar en Supabase.' };
+        return { error: 'Inicia sesión con una cuenta cliente para guardar tus diseños.' };
       }
 
       const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -704,23 +685,87 @@
         return { error: 'Solo una cuenta cliente puede guardar o finalizar sus diseños.' };
       }
       const idCliente = sesionCorteIdeal.idCliente;
-      if (!finalizar) {
-        const operacionesActuales = await obtenerOperacionesOffline(userData.user.id);
-        const yaEnCola = operacionesActuales.some(
-          (operacion) => operacion.idDiseno === disenoActual?.id_diseno,
+      const conectado = typeof navigator === 'undefined' || navigator.onLine;
+      const operacionesDelUsuario = conectado
+        ? await obtenerOperacionesOffline(userData.user.id)
+        : [];
+      let idDisenoAResolver = disenoActual?.id_diseno ?? idDisenoLocal;
+      if (!disenoActual && conectado) {
+        const nombreNormalizado = datos.nombreDiseño.trim().toLowerCase();
+        const operacionesConMismoNombre = operacionesDelUsuario.filter(
+          (operacion) =>
+            operacion.estado !== 'resuelto' &&
+            operacion.datos.nombre_diseno.trim().toLowerCase() === nombreNormalizado,
         );
-        if (yaEnCola || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-          const resultadoLocal = await guardarDisenoEnColaOffline(
-            datos,
-            disenoActual,
-            userData.user.id,
-          );
-          if (resultadoLocal.diseno) {
-            registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });
-            void actualizarEstadoSincronizacion(userData.user.id);
-          }
-          return resultadoLocal;
+        const disenosConMismoNombre = disenosSupabase.filter(
+          (diseno) =>
+            diseno.nombre_diseno.trim().toLowerCase() === nombreNormalizado,
+        );
+        if (
+          operacionesConMismoNombre.length === 1 &&
+          !disenosConMismoNombre.some(
+            (diseno) =>
+              diseno.id_diseno !== operacionesConMismoNombre[0].idDiseno,
+          )
+        ) {
+          idDisenoAResolver = operacionesConMismoNombre[0].idDiseno;
+        } else if (operacionesConMismoNombre.length > 1) {
+          return {
+            error: 'Hay varios diseños con cambios pendientes y el mismo nombre. Selecciona el diseño que quieres continuar desde Mis diseños.',
+          };
         }
+      }
+      if (idDisenoAResolver && conectado) {
+        const hayCambiosPendientes = operacionesDelUsuario.some(
+          (operacion) =>
+            operacion.idDiseno === idDisenoAResolver &&
+            operacion.estado !== 'resuelto',
+        );
+        if (hayCambiosPendientes) {
+          await actualizarEstadoSincronizacion(userData.user.id);
+          const operacionesRestantes = await obtenerOperacionesOffline(userData.user.id);
+          if (operacionesRestantes.some(
+            (operacion) =>
+              operacion.idDiseno === idDisenoAResolver &&
+              operacion.estado !== 'resuelto',
+          )) {
+            return {
+              error: 'Hay cambios de este diseño que aún no se sincronizaron. Se conservaron en este dispositivo; vuelve a intentarlo cuando se resuelvan.',
+            };
+          }
+
+          await cargarDisenosSupabase(userData.user.id);
+          const remotoActualizado = disenosSupabase.find(
+            (diseno) => diseno.id_diseno === idDisenoAResolver,
+          );
+          if (!remotoActualizado) {
+            return {
+              error: 'Los cambios se sincronizaron, pero no se pudo volver a cargar el diseño. Actualiza la lista antes de continuar.',
+            };
+          }
+          disenoActual = remotoActualizado;
+        }
+      }
+
+      if (!finalizar && !conectado) {
+        const resultadoLocal = await guardarDisenoEnColaOffline(
+          datos,
+          disenoActual,
+          userData.user.id,
+          null,
+          idDisenoLocal ?? undefined,
+        );
+        if (resultadoLocal.diseno) {
+          registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });
+          void actualizarEstadoSincronizacion(userData.user.id);
+        }
+        return resultadoLocal;
+      }
+
+      if (disenoActual?.estado_diseno === 'Finalizado') {
+        return finalizar
+          ? { diseno: disenoActual }
+          : { error: 'Este diseño ya está finalizado y listo para enviar.' };
       }
       if (!datos.nombreDiseño.trim()) {
         return { error: 'El nombre del diseño es obligatorio.' };
@@ -746,6 +791,28 @@
         estilo_barba: datos.estiloBarba.trim() || null,
         observaciones: datos.observaciones.trim() || null,
       };
+      if (disenoActual) {
+        const remotoCargado = disenosSupabase.find(
+          (diseno) => diseno.id_diseno === disenoActual?.id_diseno,
+        );
+        const camposCoinciden =
+          remotoCargado?.id_estilo === campos.id_estilo &&
+          remotoCargado.nombre_diseno === campos.nombre_diseno &&
+          remotoCargado.tipo_degradado === campos.tipo_degradado &&
+          remotoCargado.longitud_superior === campos.longitud_superior &&
+          remotoCargado.textura === campos.textura &&
+          remotoCargado.diseno_lateral === campos.diseno_lateral &&
+          remotoCargado.terminacion_nuca === campos.terminacion_nuca &&
+          remotoCargado.estilo_barba === campos.estilo_barba &&
+          remotoCargado.observaciones === campos.observaciones;
+        if (
+          remotoCargado &&
+          camposCoinciden &&
+          Date.parse(remotoCargado.actualizado_en) > Date.parse(disenoActual.actualizado_en)
+        ) {
+          disenoActual = remotoCargado;
+        }
+      }
       let disenoObjetivo = disenoActual;
       if (!disenoObjetivo && idDisenoLocal && diseños.some((diseno) => diseno.id === idDisenoLocal)) {
         const operacionesPendientes = await obtenerOperacionesOffline(userData.user.id);
@@ -778,17 +845,17 @@
             diseno.observaciones === campos.observaciones,
         );
         if (coincidenciasExactas.length > 1) {
-          return { error: 'Hay varios diseños de Supabase con estos mismos datos. Selecciona el diseño remoto que quieres finalizar.' };
+          return { error: 'Hay varios diseños con estos mismos datos. Selecciona el que quieres editar desde Mis diseños.' };
         }
         if (coincidenciasExactas[0]?.estado_diseno === 'Finalizado') {
-          return { error: 'Este diseño ya está Finalizado en Supabase. Selecciónalo directamente para enviarlo a una barbería.' };
+          return { error: 'Este diseño ya está finalizado y listo para enviar.' };
         }
         if (coincidenciasExactas.length === 1) {
           disenoObjetivo = coincidenciasExactas[0];
         } else if (todosConMismoNombre.some((diseno) => idsConOperacionPendiente.has(diseno.id_diseno))) {
-          return { error: 'Hay cambios de un diseño con este nombre pendientes de sincronización. Resuélvelos antes de continuar.' };
+          return { error: 'Hay cambios de un diseño con este nombre pendientes. Sincronízalos desde Mis diseños antes de continuar.' };
         } else if (conMismoNombre.length > 0) {
-          return { error: 'Ya existe un diseño remoto con ese nombre. Selecciónalo desde Diseños de Supabase antes de editarlo para evitar duplicados.' };
+          return { error: 'Ya existe un diseño con ese nombre. Selecciónalo desde Mis diseños antes de editarlo para evitar duplicados.' };
         }
       }
       if (finalizar && !disenoObjetivo) {
@@ -797,7 +864,7 @@
             diseno.nombre_diseno.trim().toLowerCase() === campos.nombre_diseno.toLowerCase(),
         );
         if (existeNombreRemoto) {
-          return { error: 'Ya existe un diseño de Supabase con ese nombre. Selecciónalo antes de finalizar para evitar crear un duplicado.' };
+          return { error: 'Ya existe un diseño con ese nombre. Selecciónalo desde Mis diseños antes de finalizar para evitar duplicados.' };
         }
       }
       disenoObjetivoEnProceso = disenoObjetivo;
@@ -868,7 +935,7 @@
         );
       } else if (disenoObjetivo) {
         if (disenoObjetivo.estado_diseno === 'Finalizado') {
-          return { error: 'Los diseños finalizados no se pueden modificar.' };
+          return { error: 'Este diseño ya está finalizado y listo para enviar.' };
         }
         const nuevoEstado: 'Borrador' | 'Personalizado' =
           disenoObjetivo.estado_diseno === 'Borrador' && estaCompleto(datos)
@@ -899,8 +966,15 @@
           estado_diseno: 'Borrador',
         });
       }
+      if (finalizar && diseno.estado_diseno !== 'Finalizado') {
+        return { error: 'No se confirmó la finalización. El diseño no está listo para enviar todavía.' };
+      }
       disenoEnProceso = diseno;
       await cargarDisenosSupabase(userData.user.id);
+      disenosSupabase = [
+        diseno,
+        ...disenosSupabase.filter((item) => item.id_diseno !== diseno.id_diseno),
+      ];
       disenoSupabaseSeleccionado = diseno;
       registrarEventoEmbudo(finalizar ? 'design_finalized' : 'design_saved', {
         storage_mode: 'supabase',
@@ -921,6 +995,16 @@
         ) ?? null;
         disenoSupabaseSeleccionado = remotoRecuperado;
         if (remotoRecuperado) disenoObjetivoEnProceso = remotoRecuperado;
+        if (finalizar && remotoRecuperado?.estado_diseno === 'Finalizado') {
+          disenosSupabase = [
+            remotoRecuperado,
+            ...disenosSupabase.filter(
+              (item) => item.id_diseno !== remotoRecuperado.id_diseno,
+            ),
+          ];
+          registrarEventoEmbudo('design_finalized', { storage_mode: 'supabase' });
+          return { diseno: remotoRecuperado };
+        }
       }
       if (
         !finalizar &&
@@ -936,7 +1020,9 @@
               disenoObjetivoEnProceso,
               propietarioId,
               null,
-              disenoObjetivoEnProceso ? undefined : disenoEnProceso?.id_diseno,
+              disenoObjetivoEnProceso
+                ? undefined
+                : disenoEnProceso?.id_diseno,
             );
             if (resultadoLocal.diseno) {
               registrarEventoEmbudo('design_saved', { storage_mode: 'offline' });
@@ -944,19 +1030,22 @@
             }
             return { error: resultadoLocal.error };
           }
-        } catch (errorLocal) {
-          const detalleLocal = errorLocal instanceof Error
-            ? ` No se pudo guardar localmente: ${errorLocal.message}`
-            : ' No se pudo guardar localmente.';
+        } catch {
           return {
-            error: `No se pudo guardar en Supabase: ${error instanceof Error ? error.message : 'error de conexión'}.${detalleLocal}`,
+            error: 'No se pudo guardar en este dispositivo. Tus datos siguen en el formulario; inténtalo de nuevo.',
           };
         }
       }
       return {
-        error: error instanceof Error
-          ? `No se pudo guardar el diseño en Supabase: ${error.message}`
-          : 'No se pudo guardar el diseño en Supabase. Revisa tu conexión e inténtalo nuevamente.',
+        error: error instanceof EstadoDisenoConcurrentementeModificadoError
+          ? 'El diseño cambió desde que lo abriste. Recarga Mis diseños antes de volver a guardar.'
+          : esErrorDeRed(error)
+            ? finalizar
+              ? 'No se pudo confirmar la finalización. Revisa tu conexión e inténtalo de nuevo; el diseño no está listo para enviar.'
+              : 'No se pudo confirmar el guardado. Revisa tu conexión e inténtalo de nuevo.'
+            : finalizar
+              ? 'No se pudo confirmar la finalización. Revisa los datos e inténtalo de nuevo; el diseño no está listo para enviar.'
+              : 'No se pudo guardar el diseño. Revisa los datos e inténtalo de nuevo.',
       };
     } finally {
       creandoDisenoSupabase = false;
@@ -1030,82 +1119,6 @@
     }
   }
 
-  function puedeFinalizarDiseno(diseno: DisenoCorteSupabase): boolean {
-    return Boolean(
-      diseno.id_estilo &&
-      diseno.tipo_degradado?.trim() &&
-      diseno.longitud_superior?.trim() &&
-      diseno.textura?.trim() &&
-      diseno.diseno_lateral?.trim() &&
-      diseno.terminacion_nuca?.trim() &&
-      diseno.estilo_barba?.trim(),
-    );
-  }
-
-  async function finalizarDisenoSupabase(diseno: DisenoCorteSupabase): Promise<void> {
-    if (actualizandoEstadoDisenoId) return;
-
-    if (diseno.estado_diseno !== 'Personalizado') {
-      mensajeActualizacionEstado = 'Solo se pueden finalizar diseños Personalizados.';
-      errorActualizacionEstado = true;
-      return;
-    }
-    if (!puedeFinalizarDiseno(diseno)) {
-      mensajeActualizacionEstado =
-        'Completa el estilo base y todas las características obligatorias antes de finalizar.';
-      errorActualizacionEstado = true;
-      return;
-    }
-
-    actualizandoEstadoDisenoId = diseno.id_diseno;
-    mensajeActualizacionEstado = '';
-    errorActualizacionEstado = false;
-
-    try {
-      const resultado = await actualizarEstadoDisenoCorte(
-        diseno.id_diseno,
-        'Personalizado',
-        diseno.actualizado_en,
-        'Finalizado',
-      );
-      disenosSupabase = disenosSupabase.map((item) =>
-        item.id_diseno === resultado.id_diseno
-          ? {
-              ...item,
-              estado_diseno: resultado.estado_diseno,
-              actualizado_en: resultado.actualizado_en,
-            }
-          : item,
-      );
-      if (detalleDiseno?.id_diseno === resultado.id_diseno) {
-        detalleDiseno = {
-          ...detalleDiseno,
-          estado_diseno: resultado.estado_diseno,
-          actualizado_en: resultado.actualizado_en,
-        };
-      }
-      registrarEventoEmbudo('design_finalized', { storage_mode: 'supabase' });
-      mensajeActualizacionEstado = `Estado actualizado a ${resultado.estado_diseno}.`;
-      requiereRecargaDisenos = false;
-    } catch (error) {
-      mensajeActualizacionEstado = error instanceof Error
-        ? `No se pudo confirmar la actualización: ${error.message}`
-        : 'No se pudo confirmar la actualización del diseño. Inténtalo nuevamente.';
-      errorActualizacionEstado = true;
-      requiereRecargaDisenos = error instanceof EstadoDisenoConcurrentementeModificadoError;
-    } finally {
-      actualizandoEstadoDisenoId = null;
-    }
-  }
-
-  async function recargarDisenosTrasConflicto(): Promise<void> {
-    if (!sesionCorteIdeal.userId || cargandoDisenosSupabase) return;
-    requiereRecargaDisenos = false;
-    mensajeActualizacionEstado = '';
-    errorActualizacionEstado = false;
-    await cargarDisenosSupabase(sesionCorteIdeal.userId);
-  }
-
   async function reintentarOperacionPendiente(operacion: OperacionOffline): Promise<void> {
     const userId = sesionCorteIdeal.userId;
     if (!userId || operacion.propietarioId !== userId) return;
@@ -1157,7 +1170,7 @@
       !remoto
     ) return;
     if (remoto.estado_diseno === 'Finalizado') {
-      mensajeSincronizacion = 'El diseño remoto está Finalizado y no puede reabrirse. La copia local se conserva.';
+      mensajeSincronizacion = 'La versión más reciente ya está finalizada y no se puede reabrir. Tus cambios locales se conservaron.';
       errorSincronizacion = true;
       return;
     }
@@ -1751,7 +1764,7 @@
     };
     const alPerderConexion = (): void => {
       sinConexion = true;
-      mensajeSincronizacion = 'Sin conexión. Los diseños guardados localmente aún no están confirmados por Supabase.';
+      mensajeSincronizacion = 'Sin conexión. Los diseños guardados en este dispositivo siguen pendientes de sincronización.';
     };
     window.addEventListener('online', alRecuperarConexion);
     window.addEventListener('offline', alPerderConexion);
@@ -1771,10 +1784,9 @@
 
     try {
       diseños = cargarDiseños();
-      void verificarMigracionDisenosLocales(diseños).catch((error: unknown) => {
-        errorAlmacenamientoOffline = error instanceof Error
-          ? `Los diseños de localStorage se conservaron, pero no se verificó su migración: ${error.message}`
-          : 'Los diseños de localStorage se conservaron, pero no se verificó su migración.';
+      void verificarMigracionDisenosLocales(diseños).catch(() => {
+        errorAlmacenamientoOffline =
+          'No se pudo verificar la copia local para uso sin conexión. Los diseños originales se conservaron sin cambios.';
       });
     } catch (error) {
       errorAlmacenamiento = error instanceof Error
@@ -1861,10 +1873,9 @@
         storage_mode: 'local',
       });
       errorAlmacenamiento = '';
-      void guardarDisenosLocalesEnIndexedDb(siguientesDiseños).catch((error: unknown) => {
-        errorAlmacenamientoOffline = error instanceof Error
-          ? `El diseño local se guardó en localStorage, pero no se pudo replicar en IndexedDB: ${error.message}`
-          : 'El diseño local se guardó en localStorage, pero no se pudo replicar en IndexedDB.';
+      void guardarDisenosLocalesEnIndexedDb(siguientesDiseños).catch(() => {
+        errorAlmacenamientoOffline =
+          'El diseño se guardó en este dispositivo, pero no se pudo actualizar su copia para uso sin conexión. El original se conservó.';
       });
       return { diseño: diseñoGuardado };
     } catch (error) {
@@ -1990,14 +2001,14 @@
     );
     if (!diseno || diseno.estado_diseno !== 'Finalizado') {
       envioRemotoError = true;
-      envioRemotoMensaje = 'Selecciona un diseño de Supabase que esté Finalizado.';
+      envioRemotoMensaje = 'Selecciona un diseño finalizado de tu cuenta.';
       return;
     }
     if (!barberiasSupabase.some(
       (barberia) => barberia.id_barberia === barberiaRemotaSeleccionada,
     )) {
       envioRemotoError = true;
-      envioRemotoMensaje = 'Selecciona una barbería disponible en el catálogo remoto.';
+      envioRemotoMensaje = 'Selecciona una barbería del catálogo.';
       return;
     }
 
@@ -2037,9 +2048,7 @@
         enviosBarberiaSupabase = await obtenerEnviosBarberia();
       }
     } catch (error) {
-      errorEnviosSupabase = error instanceof Error
-        ? `No se pudo responder el envío: ${error.message}`
-        : 'No se pudo responder el envío.';
+      errorEnviosSupabase = 'No se pudo responder el envío. Revisa tu conexión e inténtalo de nuevo.';
     } finally {
       envioEnProceso = null;
     }
@@ -2164,7 +2173,7 @@
     <div class="avisos-operacion" hidden={rutaActual !== 'formulario' && rutaActual !== 'disenos'}>
       {#if sinConexion}
         <p class="mensaje-error" role="status" aria-live="polite">
-          Sin conexión. Los cambios pendientes se guardan en este dispositivo y todavía no están confirmados por Supabase.
+          Sin conexión. Los cambios guardados en este dispositivo siguen pendientes de sincronización.
         </p>
       {/if}
       {#if avisoDatosAlmacenados}
@@ -2452,9 +2461,9 @@
       <section id="disenos-supabase" class="tarjeta" aria-labelledby="titulo-disenos-supabase" hidden={rutaActual !== 'disenos'}>
         <div class="cabecera-seccion">
           <div>
-            <p class="etiqueta">DISEÑOS REMOTOS Y COPIAS PENDIENTES</p>
+            <p class="etiqueta">TUS DISEÑOS Y CAMBIOS PENDIENTES</p>
             <h2 id="titulo-disenos-supabase">
-              {sesionCorteIdeal.rol === 'barberia' ? 'Diseños enviados a la barbería' : 'Diseños de Supabase'}
+              {sesionCorteIdeal.rol === 'barberia' ? 'Diseños enviados a la barbería' : 'Mis diseños guardados'}
             </h2>
           </div>
           {#if sesionCorteIdeal.rol === 'cliente'}
@@ -2487,32 +2496,17 @@
         {/if}
 
         {#if cargandoDisenosSupabase}
-          <p role="status">Cargando diseños desde Supabase...</p>
+          <p role="status">Cargando tus diseños...</p>
         {:else if errorDisenosSupabase}
           <p class="mensaje-error" role="alert">{errorDisenosSupabase}</p>
         {:else if disenosSupabase.length === 0}
-          <p role="status">No hay diseños autorizados disponibles para esta cuenta.</p>
+          <p role="status">Todavía no hay diseños guardados en esta cuenta.</p>
         {:else if disenosSupabaseFiltrados.length === 0}
-          <p role="status">Hay diseños remotos, pero ninguno coincide con el estado seleccionado.</p>
+          <p role="status">Ningún diseño coincide con el estado seleccionado.</p>
         {:else}
-          {#if mensajeActualizacionEstado}
-            <p class={errorActualizacionEstado ? 'mensaje-error' : ''} role={errorActualizacionEstado ? 'alert' : 'status'}>
-              {mensajeActualizacionEstado}
-            </p>
-          {/if}
-          {#if requiereRecargaDisenos}
-            <button
-              class="accion-seleccion"
-              type="button"
-              disabled={cargandoDisenosSupabase || actualizandoEstadoDisenoId !== null}
-              onclick={recargarDisenosTrasConflicto}
-            >
-              Recargar diseños
-            </button>
-          {/if}
           <div class="tabla-scroll">
             <table>
-              <caption>Diseños obtenidos de Supabase y visibles según las políticas RLS</caption>
+              <caption>Tus diseños guardados y el estado de sincronización</caption>
               <thead>
                 <tr>
                   <th scope="col">Diseño</th>
@@ -2541,16 +2535,6 @@
                           Editar
                         </button>
                       {/if}
-                      {#if sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno === 'Personalizado'}
-                        <button
-                          class="accion-seleccion"
-                          type="button"
-                          disabled={actualizandoEstadoDisenoId !== null || !puedeFinalizarDiseno(diseno)}
-                          onclick={() => finalizarDisenoSupabase(diseno)}
-                        >
-                          {actualizandoEstadoDisenoId === diseno.id_diseno ? 'Finalizando...' : 'Finalizar diseño'}
-                        </button>
-                      {/if}
                       <button
                         class="accion-seleccion"
                         type="button"
@@ -2574,7 +2558,7 @@
           <section aria-labelledby="titulo-cola-offline">
             <h3 id="titulo-cola-offline">Cambios locales</h3>
             <p>
-              La copia del dispositivo se conserva hasta que Supabase confirme la operación.
+              La copia de este dispositivo se conserva hasta que los cambios se sincronicen.
               Los pagos y las acciones de barbería no se realizan sin conexión.
             </p>
             <ul>
@@ -2638,7 +2622,7 @@
         {#if errorDetalle}
           <p class="mensaje-error" role="alert">{errorDetalle}</p>
         {:else if cargandoDetalle}
-          <p role="status">Cargando detalle relacionado desde Supabase...</p>
+          <p role="status">Cargando los detalles del diseño...</p>
         {:else if idDisenoSeleccionado && !detalleDiseno}
           <p role="status">El diseño seleccionado ya no está disponible para esta cuenta.</p>
         {:else if detalleDiseno}
@@ -2677,7 +2661,7 @@
       {:else}
         <div class="tabla-scroll">
           <table>
-            <caption>Barberías leídas del catálogo de Supabase</caption>
+            <caption>Barberías disponibles en el catálogo</caption>
             <thead>
               <tr>
                 <th scope="col">Barbería</th>
@@ -2724,7 +2708,7 @@
         </p>
       {/if}
       {#if sesionCorteIdeal.rol === 'cliente'}
-        <h3>Enviar diseño de Supabase a una barbería</h3>
+        <h3>Enviar diseño a una barbería</h3>
         <div class="campo-formulario">
           <label for="diseno-remoto-para-enviar">Diseño finalizado de tu cuenta</label>
           <select id="diseno-remoto-para-enviar" bind:value={disenoRemotoParaEnviar}>
@@ -2735,7 +2719,7 @@
           </select>
         </div>
         <div class="campo-formulario">
-          <label for="barberia-remota-para-envio">Barbería registrada en Supabase</label>
+          <label for="barberia-remota-para-envio">Seleccionar barbería</label>
           <select id="barberia-remota-para-envio" bind:value={barberiaRemotaSeleccionada}>
             <option value="">Selecciona una barbería</option>
             {#each barberiasSupabase as barberia (barberia.id_barberia)}
@@ -2751,9 +2735,9 @@
         >
           {procesandoEnvioRemoto ? 'Enviando...' : 'Enviar a barbería'}
         </button>
-        <h3>Estado de tus envíos remotos</h3>
+        <h3>Estado de tus envíos</h3>
         {#if cargandoEnviosSupabase}
-          <p role="status">Cargando envíos desde Supabase...</p>
+          <p role="status">Cargando tus envíos...</p>
         {:else if errorEnviosSupabase}
           <p class="mensaje-error" role="alert">{errorEnviosSupabase}</p>
         {:else if enviosClienteSupabase.length === 0}
@@ -2811,14 +2795,14 @@
         class="demostracion-local"
         hidden={sesionCorteIdeal.autenticada || sesionCorteIdeal.cargando}
       >
-        <summary>Flujo local de demostración (solo este dispositivo)</summary>
+        <summary>Prueba local (solo este dispositivo)</summary>
         <p>
-          Esta demostración conserva sus datos en este navegador. No envía solicitudes a barberías ni modifica datos de Supabase.
+          Usa únicamente los datos guardados en este navegador; no crea solicitudes reales.
         </p>
-        <h3>Barberías de demostración</h3>
+        <h3>Barberías de prueba</h3>
         <div class="tabla-scroll">
           <table>
-            <caption>Catálogo local; no son barberías conectadas a Supabase</caption>
+            <caption>Catálogo de barberías de prueba guardado en este dispositivo</caption>
             <thead>
               <tr>
                 <th scope="col">Barbería</th>
@@ -2851,7 +2835,8 @@
         {#if mensajeBarberia}
           <p role="status">{mensajeBarberia}</p>
         {/if}
-        <h3>Envío local de demostración</h3>
+        <h3>Envío de prueba</h3>
+        <p>Esta demostración usa solo datos de este dispositivo; no envía solicitudes a barberías reales.</p>
         <div class="campo-formulario">
           <label for="diseno-para-enviar">Diseño finalizado</label>
           <select id="diseno-para-enviar" bind:value={diseñoParaEnviarId}>
@@ -2915,7 +2900,7 @@
         {#if errorEnviosSupabase}
           <p class="mensaje-error" role="alert">{errorEnviosSupabase}</p>
         {:else if cargandoEnviosSupabase}
-          <p role="status">Cargando solicitudes desde Supabase...</p>
+          <p role="status">Cargando solicitudes...</p>
         {:else if enviosBarberiaSupabase.length === 0}
           <p role="status">Esta barbería todavía no tiene solicitudes remotas.</p>
         {:else}
@@ -2971,8 +2956,8 @@
         class="demostracion-local"
         hidden={sesionCorteIdeal.autenticada || sesionCorteIdeal.cargando}
       >
-        <summary>Panel local de demostración (solo este dispositivo)</summary>
-        <p>Estos envíos se conservan en este navegador y no son solicitudes reales de barberías.</p>
+        <summary>Panel de prueba (solo este dispositivo)</summary>
+        <p>Estos registros se conservan en este navegador y no son solicitudes reales.</p>
         <div class="campo-formulario">
           <label for="barberia-panel">Barbería destinataria</label>
           <select id="barberia-panel" bind:value={barberiaPanelId}>

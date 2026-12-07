@@ -268,6 +268,7 @@
   $effect(() => {
     const disenoRemoto = disenoSupabaseSeleccionado;
     if (disenoRemoto) {
+      if (idEdicionSupabase === disenoRemoto.id_diseno) return;
       propuestaAsistenteSinGuardar = false;
       const estilo = estilosBaseDisponibles.find(
         (opcion) => opcion.id_estilo === disenoRemoto.id_estilo,
@@ -364,14 +365,6 @@
       ? evento.submitter.value
       : 'guardar';
 
-    if (accion === 'guardar-supabase') {
-      void guardarEnSupabase(false);
-      return;
-    }
-    if (accion === 'finalizar-supabase') {
-      void guardarEnSupabase(true);
-      return;
-    }
     if (puedeGuardarSupabase) {
       void guardarEnSupabase(accion === 'finalizar');
       return;
@@ -408,7 +401,7 @@
       propuestaAsistenteSinGuardar = false;
       formulario = diseñoVacio();
       idEdicion = null;
-      mensaje = 'Diseño finalizado correctamente. Ya está preparado para enviarse.';
+      mensaje = 'Diseño finalizado en este dispositivo. No está enviado a una barbería.';
     } else {
       limpiarBorradorSesion();
       propuestaAsistenteSinGuardar = false;
@@ -426,8 +419,8 @@
       };
       idEdicion = resultado.diseño.id;
       mensaje = resultado.diseño.estado === 'Personalizado'
-        ? 'Diseño personalizado guardado correctamente.'
-        : 'Borrador guardado correctamente. Puedes continuar editándolo.';
+        ? 'Diseño personalizado guardado en este dispositivo.'
+        : 'Borrador guardado en este dispositivo. Puedes continuar editándolo.';
     }
   }
 
@@ -439,8 +432,8 @@
     intentoGuardarSupabase = true;
     esError = false;
     mensaje = finalizar
-      ? 'Finalizando el diseño en Supabase...'
-      : 'Guardando el diseño en Supabase...';
+      ? 'Finalizando diseño...'
+      : 'Guardando diseño...';
     procesandoGuardadoSupabase = true;
 
     try {
@@ -462,27 +455,32 @@
       );
       if (resultado.error || !resultado.diseno) {
         esError = true;
-        mensaje = resultado.error ?? 'No se pudo guardar el diseño en Supabase.';
+        mensaje = resultado.error ?? 'No se pudo guardar el diseño.';
+        return;
+      }
+      if (finalizar && resultado.diseno.estado_diseno !== 'Finalizado') {
+        esError = true;
+        mensaje = 'No se confirmó la finalización. El diseño no está listo para enviar todavía.';
         return;
       }
 
+      idEdicionSupabase = resultado.diseno.id_diseno;
+      idEdicion = resultado.diseno.id_diseno;
       esError = false;
       intentoGuardar = false;
       intentoGuardarSupabase = false;
       await limpiarBorradorPersistido();
       propuestaAsistenteSinGuardar = false;
       mensaje = finalizar
-        ? 'Diseño finalizado correctamente en Supabase.'
+        ? 'Diseño finalizado y listo para enviar.'
         : resultado.estadoLocal === 'pendiente'
-          ? 'Diseño guardado localmente en este dispositivo. Pendiente de sincronización; Supabase aún no lo ha confirmado.'
-          : resultado.diseno.estado_diseno === 'Borrador'
-            ? 'Borrador guardado en Supabase. Completa las características y guárdalo de nuevo para marcarlo como Personalizado.'
-            : 'Diseño guardado en Supabase correctamente.';
-    } catch (error) {
+          ? 'Diseño guardado en este dispositivo. Pendiente de sincronización.'
+          : 'Diseño guardado.';
+    } catch {
       esError = true;
-      mensaje = error instanceof Error
-        ? `No se pudo guardar el diseño en Supabase: ${error.message}`
-        : 'No se pudo guardar el diseño en Supabase. Revisa tu conexión e inténtalo nuevamente.';
+      mensaje = finalizar
+        ? 'No se pudo confirmar la finalización. Revisa tu conexión e inténtalo de nuevo.'
+        : 'No se pudo guardar el diseño. Revisa tu conexión e inténtalo de nuevo.';
     } finally {
       procesandoGuardadoSupabase = false;
     }
@@ -706,7 +704,11 @@
       type="submit"
       name="accion"
       value="guardar"
-      disabled={procesandoGuardadoSupabase || (idEdicionSupabase !== null && !puedeGuardarSupabase)}
+      disabled={
+        procesandoGuardadoSupabase ||
+        (idEdicionSupabase !== null && !puedeGuardarSupabase) ||
+        disenoSupabaseSeleccionado?.estado_diseno === 'Finalizado'
+      }
     >
       {puedeGuardarSupabase && procesandoGuardadoSupabase && !intentoFinalizar
         ? 'Guardando diseño...'
@@ -716,35 +718,15 @@
       type="submit"
       name="accion"
       value="finalizar"
-      disabled={procesandoGuardadoSupabase || (idEdicionSupabase !== null && !puedeGuardarSupabase)}
+      disabled={
+        procesandoGuardadoSupabase ||
+        (idEdicionSupabase !== null && !puedeGuardarSupabase) ||
+        disenoSupabaseSeleccionado?.estado_diseno === 'Finalizado'
+      }
     >
       {puedeGuardarSupabase && procesandoGuardadoSupabase && intentoFinalizar
         ? 'Finalizando diseño...'
         : 'Finalizar diseño'}
     </button>
-    {#if puedeGuardarSupabase}
-      <button
-        type="submit"
-        name="accion"
-        value="guardar-supabase"
-        disabled={procesandoGuardadoSupabase}
-      >
-        {procesandoGuardadoSupabase && !intentoFinalizar
-          ? 'Guardando en Supabase...'
-          : 'Guardar en Supabase'}
-      </button>
-      {#if disenoSupabaseSeleccionado?.estado_diseno === 'Personalizado'}
-        <button
-          type="submit"
-          name="accion"
-          value="finalizar-supabase"
-          disabled={procesandoGuardadoSupabase}
-        >
-          {procesandoGuardadoSupabase && intentoFinalizar
-            ? 'Finalizando en Supabase...'
-            : 'Finalizar en Supabase'}
-        </button>
-      {/if}
-    {/if}
   </form>
 </section>

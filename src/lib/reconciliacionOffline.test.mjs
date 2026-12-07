@@ -70,3 +70,21 @@ test('un diseño remoto distinto tras una creación ambigua requiere resolución
     'conflicto',
   );
 });
+
+test('no intenta aplicar una operación cuando el diseño remoto ya está finalizado', () => {
+  assert.equal(
+    clasificarResultadoAmbiguo(operacion, {
+      ...remoto,
+      estado_diseno: 'Finalizado',
+    }),
+    'sincronizado',
+  );
+  assert.equal(
+    clasificarResultadoAmbiguo(operacion, {
+      ...remoto,
+      estado_diseno: 'Finalizado',
+      nombre_diseno: 'Versión remota distinta',
+    }),
+    'conflicto',
+  );
+});

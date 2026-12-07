@@ -25,7 +25,11 @@ La verificación compara los campos del diseño, no la serialización JSON compl
 
 ## Guardado y finalización autenticados
 
-Para una cuenta cliente autenticada, **Guardar diseño**, **Finalizar diseño** y **Guardar en Supabase** usan el flujo remoto. El guardado sin conexión queda explícitamente pendiente en la cola y no se presenta como confirmado por Supabase. La finalización requiere conexión.
+Para una cuenta cliente autenticada, el formulario muestra solo **Guardar diseño** y **Finalizar diseño**. El botón independiente **Guardar en Supabase** se eliminó porque repetía el mismo guardado y podía intentar modificar un diseño ya finalizado.
+
+- **Guardar diseño** crea o actualiza el borrador cuando hay conexión. Sin conexión, conserva el diseño y la operación en IndexedDB, y muestra `Diseño guardado en este dispositivo. Pendiente de sincronización.` La operación se sincroniza automáticamente al recuperar Internet.
+- **Finalizar diseño** requiere conexión. Antes de finalizar, sincroniza cualquier cambio pendiente del mismo diseño y vuelve a leer su versión vigente. Si quedan errores o conflictos, no finaliza y conserva la copia local. Después de guardar los campos y confirmar la transición remota a `Finalizado`, muestra `Diseño finalizado y listo para enviar.` y el diseño queda disponible para el envío.
+- Una operación offline consulta primero el estado actual del diseño. Si ya está finalizado, no envía una actualización: cuando los campos coinciden se reconcilia como sincronizada; si difieren, conserva la operación como conflicto para no perder la copia local. La RPC existente mantiene además sus validaciones de propietario, estado y versión para cubrir cambios concurrentes.
 
 Supabase exige que cada fila nueva empiece como `Borrador`. Al finalizar, la aplicación crea el borrador si hace falta, guarda sus campos como `Personalizado` y aplica la transición optimista `Personalizado → Finalizado`, comprobando la versión recibida en cada paso. La aplicación genera el UUID antes de insertar, por lo que, si se pierde una respuesta, puede volver a cargar la fila por ese identificador y conservar el estado real; si Supabase no puede confirmarlo, no muestra éxito. Los diseños locales antiguos tienen identificadores distintos; solo se asocian a un remoto cuando hay una coincidencia única por nombre y campos. Si la asociación es ambigua, se solicita seleccionar el diseño remoto en vez de adivinar o duplicarlo.
 
@@ -37,10 +41,12 @@ El selector de envío remoto solo incluye diseños `Finalizado` leídos desde Su
 
 El primer intento a la RPC se marca antes de la solicitud. Desde ese momento, el identificador y payload de la operación no se reutilizan para datos distintos, incluso si el servidor confirmó la transacción y el navegador perdió la respuesta. El cliente conserva la operación hasta obtener una fila válida y guardarla en IndexedDB.
 
-Estados visibles:
+Mensajes y estados visibles actuales:
 
-- **Guardado localmente / Pendiente de sincronización:** solo IndexedDB; Supabase aún no confirmó.
-- **Sincronizado con Supabase:** respuesta válida de la RPC recibida y guardada localmente.
+- **Diseño guardado.**: una respuesta remota confirmó el guardado.
+- **Diseño guardado en este dispositivo. Pendiente de sincronización.**: solo IndexedDB; aún no hay confirmación remota.
+- **Diseño finalizado y listo para enviar.**: el estado `Finalizado` fue confirmado mediante respuesta remota o lectura posterior.
+- **Guardado**: estado de la fila en Mis diseños cuando no tiene una operación pendiente.
 - **Error de sincronización:** error permanente o reintentos temporales agotados; se informa y se ofrece reintento.
 - **Conflicto:** la precondición de versión ya no se cumple; se conserva la copia local y se muestra la versión remota.
 
