@@ -2386,6 +2386,10 @@
 
         <h3>Crear cuenta de cliente</h3>
         <p>Las cuentas de barbería se asignan por administración; el registro no concede ese rol.</p>
+        <p>
+          La cuenta requiere confirmación por correo. Usa una dirección a la que tengas acceso y sigue
+          el enlace recibido para iniciar sesión.
+        </p>
         <form onsubmit={crearCuenta}>
           <div class="campo-formulario">
             <label for="nombre-registro">Nombre</label>
@@ -2709,6 +2713,11 @@
       {/if}
       {#if sesionCorteIdeal.rol === 'cliente'}
         <h3>Enviar diseño a una barbería</h3>
+        <ol aria-label="Pasos para enviar un diseño">
+          <li>Selecciona un diseño que esté finalizado.</li>
+          <li>Elige la barbería que recibirá la solicitud.</li>
+          <li>Envía el diseño y revisa aquí el estado y la respuesta.</li>
+        </ol>
         <div class="campo-formulario">
           <label for="diseno-remoto-para-enviar">Diseño finalizado de tu cuenta</label>
           <select id="diseno-remoto-para-enviar" bind:value={disenoRemotoParaEnviar}>
@@ -2787,6 +2796,13 @@
             </article>
           {/each}
         {/if}
+      {:else if sesionCorteIdeal.rol === null}
+        <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
+        <ol aria-label="Pasos para enviar un diseño">
+          <li>Inicia sesión desde Mi cuenta con un perfil de cliente.</li>
+          <li>Selecciona un diseño finalizado y la barbería que lo recibirá.</li>
+          <li>Envía el diseño y consulta aquí su estado y respuesta.</li>
+        </ol>
       {:else}
         <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
       {/if}

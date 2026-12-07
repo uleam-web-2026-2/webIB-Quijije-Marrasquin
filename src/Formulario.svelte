@@ -492,6 +492,10 @@
   <h2 id="titulo-formulario-diseno">
     {idEdicion ? 'Editar diseño' : 'Crear un diseño'}
   </h2>
+  <p>
+    Para guardar, escribe un nombre para el diseño. Para finalizarlo, completa todos los campos
+    marcados con asterisco (*); las observaciones son opcionales.
+  </p>
 
   <AsistenteIA
     {puedeUsarAsistente}
@@ -533,7 +537,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="estilo-base">Estilo base</label>
+      <label for="estilo-base">Estilo base <span aria-hidden="true">*</span></label>
       <select
         id="estilo-base"
         name="estiloBase"
@@ -570,7 +574,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="tipo-degradado">Tipo de degradado</label>
+      <label for="tipo-degradado">Tipo de degradado <span aria-hidden="true">*</span></label>
       <select
         id="tipo-degradado"
         name="tipoDegradado"
@@ -589,7 +593,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="longitud-superior">Longitud superior</label>
+      <label for="longitud-superior">Longitud superior <span aria-hidden="true">*</span></label>
       <select
         id="longitud-superior"
         name="longitudSuperior"
@@ -608,7 +612,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="textura-cabello">Textura del cabello</label>
+      <label for="textura-cabello">Textura del cabello <span aria-hidden="true">*</span></label>
       <select
         id="textura-cabello"
         name="textura"
@@ -627,7 +631,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="diseno-lateral">Diseño lateral</label>
+      <label for="diseno-lateral">Diseño lateral <span aria-hidden="true">*</span></label>
       <select
         id="diseno-lateral"
         name="diseñoLateral"
@@ -646,7 +650,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="terminacion-nuca">Terminación de nuca</label>
+      <label for="terminacion-nuca">Terminación de nuca <span aria-hidden="true">*</span></label>
       <select
         id="terminacion-nuca"
         name="terminacionNuca"
@@ -665,7 +669,7 @@
     </div>
 
     <div class="campo-formulario">
-      <label for="estilo-barba">Estilo de barba</label>
+      <label for="estilo-barba">Estilo de barba <span aria-hidden="true">*</span></label>
       <select
         id="estilo-barba"
         name="estiloBarba"
