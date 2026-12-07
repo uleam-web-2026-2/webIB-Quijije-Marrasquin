@@ -85,6 +85,7 @@
   import { reintentarOperacionOffline, sincronizarOperacionesOffline } from './lib/sincronizacionOffline';
   import { explicarErrorAutenticacion } from './lib/authMensajes';
   import { finalizarDisenoEnSupabase } from './lib/flujoFinalizarDiseno';
+  import { resolverRutaHash, type RutaNavegacion } from './lib/rutas';
 
   type FiltroEstadoDiseno = 'Todos' | EstadoDiseno;
   const claveFiltroDisenosSupabase = 'corte-ideal-filtro-disenos-supabase-v1';
@@ -121,7 +122,7 @@
   let idDisenoSeleccionado = $state<string | null>(null);
   let avisoDatosAlmacenados = $state('');
   let detalleLocalId = $state<string | null>(null);
-  let rutaActual = $state('');
+  let rutaActual = $state<RutaNavegacion>('inicio');
   let creandoDisenoSupabase = false;
   let correoAcceso = $state('');
   let contrasenaAcceso = $state('');
@@ -1726,13 +1727,16 @@
       }
     }
     const actualizarRuta = (): void => {
-      const fragmento = window.location.hash.slice(1);
-      rutaActual = fragmento.split('/')[0];
-      const coincidenciaDiseno = fragmento.match(/^diseno\/(.+)$/);
-      detalleLocalId = coincidenciaDiseno?.[1] ?? null;
-      if (fragmento.startsWith('diseno/')) {
-        requestAnimationFrame(() => document.getElementById('detalle-diseno-local')?.scrollIntoView());
-      }
+      const ruta = resolverRutaHash(window.location.hash);
+      rutaActual = ruta.ruta;
+      detalleLocalId = ruta.detalleLocalId;
+      requestAnimationFrame(() => {
+        if (ruta.detalleLocalId) {
+          document.getElementById('detalle-diseno-local')?.scrollIntoView();
+        } else {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      });
     };
     actualizarRuta();
     window.addEventListener('hashchange', actualizarRuta);
@@ -1876,7 +1880,6 @@
     if (diseño.estado !== 'Finalizado') {
       disenoSupabaseSeleccionado = null;
       diseñoSeleccionado = diseño;
-      document.getElementById('formulario')?.scrollIntoView({ behavior: 'smooth' });
     }
   }
 
@@ -1884,7 +1887,7 @@
     if (sesionCorteIdeal.rol === 'cliente' && diseno.estado_diseno !== 'Finalizado') {
       diseñoSeleccionado = null;
       disenoSupabaseSeleccionado = diseno;
-      document.getElementById('formulario')?.scrollIntoView({ behavior: 'smooth' });
+      window.location.hash = '#formulario';
     }
   }
 
@@ -1905,6 +1908,13 @@
         ? `No se pudo guardar la selección: ${error.message}`
         : 'No se pudo guardar la selección de barbería.';
     }
+  }
+
+  function seleccionarBarberiaSupabase(barberia: BarberiaSupabase): void {
+    barberiaRemotaSeleccionada = barberia.id_barberia;
+    envioRemotoError = false;
+    envioRemotoMensaje = `Barbería seleccionada: ${barberia.nombre}. Elige un diseño finalizado para continuar.`;
+    window.location.hash = '#envio';
   }
 
   function confirmarEnvio(): void {
@@ -2123,68 +2133,77 @@
 
     <nav class="menu" aria-label="Navegación principal">
       <ul>
+        <li><a href="#inicio" aria-current={rutaActual === 'inicio' ? 'page' : undefined}>Inicio</a></li>
         <li><a href="#disenos" aria-current={rutaActual === 'disenos' ? 'page' : undefined}>Mis diseños</a></li>
         <li><a href="#formulario" aria-current={rutaActual === 'formulario' ? 'page' : undefined}>Personalizar corte</a></li>
         <li><a href="#barberias" aria-current={rutaActual === 'barberias' ? 'page' : undefined}>Barberías</a></li>
         <li><a href="#envio" aria-current={rutaActual === 'envio' ? 'page' : undefined}>Enviar diseño</a></li>
         <li><a href="#panel-barberia" aria-current={rutaActual === 'panel-barberia' ? 'page' : undefined}>Panel de barbería</a></li>
+        <li><a href="#acceso" aria-current={rutaActual === 'acceso' ? 'page' : undefined}>Mi cuenta</a></li>
+        <li><a href="#aviso-privacidad" aria-current={rutaActual === 'aviso-privacidad' ? 'page' : undefined}>Aviso de privacidad</a></li>
       </ul>
     </nav>
 
     <a class="accion-principal" href="#formulario" onclick={crearNuevoDiseño}>Crear diseño</a>
   </header>
 
-  <main class="contenido">
-    <Inicio />
+  <main class="contenido" id="contenido">
+    <section class="vista-inicio" hidden={rutaActual !== 'inicio'}>
+      <Inicio />
+      {#if cuponPromocional}
+        <p role="status" aria-live="polite" data-cupon={cuponPromocional}>
+          Cupón promocional BIENVENIDA10 disponible: 10 % de descuento en un envío aceptado con costo mayor que cero.
+        </p>
+      {/if}
+      {#if avisoCuponPromocional}
+        <p role="status" aria-live="polite">{avisoCuponPromocional}</p>
+      {/if}
+      <a class="accion-principal" href="#formulario" onclick={crearNuevoDiseño}>Crear diseño</a>
+    </section>
 
-    {#if cuponPromocional}
-      <p role="status" aria-live="polite" data-cupon={cuponPromocional}>
-        Cupón promocional BIENVENIDA10 disponible: 10 % de descuento en un envío aceptado con costo mayor que cero.
-      </p>
-    {/if}
-    {#if avisoCuponPromocional}
-      <p role="status" aria-live="polite">{avisoCuponPromocional}</p>
-    {/if}
+    <div class="avisos-operacion" hidden={rutaActual !== 'formulario' && rutaActual !== 'disenos'}>
+      {#if sinConexion}
+        <p class="mensaje-error" role="status" aria-live="polite">
+          Sin conexión. Los cambios pendientes se guardan en este dispositivo y todavía no están confirmados por Supabase.
+        </p>
+      {/if}
+      {#if avisoDatosAlmacenados}
+        <p class="mensaje-error" role="status">{avisoDatosAlmacenados}</p>
+      {/if}
 
-    {#if sinConexion}
-      <p class="mensaje-error" role="status" aria-live="polite">
-        Sin conexión. Los cambios pendientes se guardan en este dispositivo y todavía no están confirmados por Supabase.
-      </p>
-    {/if}
-    {#if avisoDatosAlmacenados}
-      <p class="mensaje-error" role="status">{avisoDatosAlmacenados}</p>
-    {/if}
+      {#if mensajeSincronizacion}
+        <p class={errorSincronizacion ? 'mensaje-error' : ''} role={errorSincronizacion ? 'alert' : 'status'} aria-live={errorSincronizacion ? 'assertive' : 'polite'}>
+          {mensajeSincronizacion}
+        </p>
+      {/if}
+      {#if errorAlmacenamientoOffline}
+        <p class="mensaje-error" role="alert">{errorAlmacenamientoOffline}</p>
+      {/if}
 
-    {#if mensajeSincronizacion}
-      <p class={errorSincronizacion ? 'mensaje-error' : ''} role={errorSincronizacion ? 'alert' : 'status'} aria-live={errorSincronizacion ? 'assertive' : 'polite'}>
-        {mensajeSincronizacion}
-      </p>
-    {/if}
-    {#if errorAlmacenamientoOffline}
-      <p class="mensaje-error" role="alert">{errorAlmacenamientoOffline}</p>
-    {/if}
+      {#if errorAlmacenamiento}
+        <p class="mensaje-error" role="alert">{errorAlmacenamiento}</p>
+      {/if}
+    </div>
 
-    {#if errorAlmacenamiento}
-      <p class="mensaje-error" role="alert">{errorAlmacenamiento}</p>
-    {/if}
+    <div hidden={rutaActual !== 'formulario'}>
+      <Formulario
+        diseñoSeleccionado={diseñoSeleccionado}
+        disenoSupabaseSeleccionado={disenoSupabaseSeleccionado}
+        nombreClienteAutenticado={sesionCorteIdeal.nombre}
+        propietarioBorradorOffline={propietarioBorradorOffline}
+        puedeGuardarSupabase={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil}
+        puedeUsarAsistente={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil && !sesionSinValidarOffline}
+        asistenteConConexion={!sinConexion && navigator.onLine}
+        versionFormulario={versionFormulario}
+        estilosBaseDisponibles={estilosBaseDisponibles}
+        cargandoEstilos={cargandoEstilos}
+        errorEstilos={errorEstilos}
+        onGuardar={guardarDiseño}
+        onGuardarSupabase={guardarDisenoSupabase}
+      />
+    </div>
 
-    <Formulario
-      diseñoSeleccionado={diseñoSeleccionado}
-      disenoSupabaseSeleccionado={disenoSupabaseSeleccionado}
-      nombreClienteAutenticado={sesionCorteIdeal.nombre}
-      propietarioBorradorOffline={propietarioBorradorOffline}
-      puedeGuardarSupabase={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil}
-      puedeUsarAsistente={sesionCorteIdeal.rol === 'cliente' && !sesionCorteIdeal.cargandoPerfil && !sesionSinValidarOffline}
-      asistenteConConexion={!sinConexion && navigator.onLine}
-      versionFormulario={versionFormulario}
-      estilosBaseDisponibles={estilosBaseDisponibles}
-      cargandoEstilos={cargandoEstilos}
-      errorEstilos={errorEstilos}
-      onGuardar={guardarDiseño}
-      onGuardarSupabase={guardarDisenoSupabase}
-    />
-
-    <section id="acceso" class="tarjeta formulario-diseno" aria-labelledby="titulo-acceso">
+    <section id="acceso" class="tarjeta formulario-diseno" aria-labelledby="titulo-acceso" hidden={rutaActual !== 'acceso'}>
       <p class="etiqueta">CUENTA</p>
       <h2 id="titulo-acceso">
         {sesionCorteIdeal.autenticada
@@ -2430,7 +2449,7 @@
     </section>
 
     {#if !sesionCorteIdeal.cargando && sesionCorteIdeal.autenticada}
-      <section id="disenos-supabase" class="tarjeta" aria-labelledby="titulo-disenos-supabase">
+      <section id="disenos-supabase" class="tarjeta" aria-labelledby="titulo-disenos-supabase" hidden={rutaActual !== 'disenos'}>
         <div class="cabecera-seccion">
           <div>
             <p class="etiqueta">DISEÑOS REMOTOS Y COPIAS PENDIENTES</p>
@@ -2643,7 +2662,7 @@
       </section>
     {/if}
 
-    <section id="barberias" class="tarjeta" aria-labelledby="titulo-barberias">
+    <section id="barberias" class="tarjeta" aria-labelledby="titulo-barberias" hidden={rutaActual !== 'barberias'}>
       <div class="cabecera-seccion">
         <div>
           <p class="etiqueta">BARBERÍAS</p>
@@ -2678,10 +2697,7 @@
                       class="accion-seleccion"
                       type="button"
                       aria-pressed={barberiaRemotaSeleccionada === barberia.id_barberia}
-                      onclick={() => {
-                        barberiaRemotaSeleccionada = barberia.id_barberia;
-                        mensajeBarberia = `Barbería seleccionada: ${barberia.nombre}.`;
-                      }}
+                      onclick={() => seleccionarBarberiaSupabase(barberia)}
                     >
                       {barberiaRemotaSeleccionada === barberia.id_barberia ? 'Seleccionada' : 'Seleccionar'}
                     </button>
@@ -2692,46 +2708,9 @@
           </table>
         </div>
       {/if}
-      {#if mensajeBarberia}
-        <p role="status">{mensajeBarberia}</p>
-      {/if}
-      <h3>Catálogo local del flujo de demostración existente</h3>
-      <p>Estos registros solo permiten probar el flujo local en este navegador; no son barberías conectadas a Supabase.</p>
-      <div class="tabla-scroll">
-        <table>
-          <caption>Barberías disponibles para compartir un diseño</caption>
-          <thead>
-            <tr>
-              <th scope="col">Barbería</th>
-              <th scope="col">Ubicación</th>
-              <th scope="col">Descripción</th>
-              <th scope="col">Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each barberiasRegistradas as barberia (barberia.idBarberia)}
-              <tr>
-                <td data-label="Barbería">{barberia.nombre}</td>
-                <td data-label="Ubicación">{barberia.ubicacion}</td>
-                <td data-label="Descripción">{barberia.descripcion}</td>
-                <td data-label="Acción">
-                  <button
-                    class="accion-seleccion"
-                    type="button"
-                    aria-pressed={barberiaSeleccionadaId === barberia.idBarberia}
-                    onclick={() => seleccionarBarberia(barberia)}
-                  >
-                    {barberiaSeleccionadaId === barberia.idBarberia ? 'Seleccionada' : 'Seleccionar'}
-                  </button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
     </section>
 
-    <section id="envio" class="tarjeta" aria-labelledby="titulo-envio">
+    <section id="envio" class="tarjeta" aria-labelledby="titulo-envio" hidden={rutaActual !== 'envio'}>
       <div class="cabecera-seccion">
         <div>
           <p class="etiqueta">COMPARTIR TU DISEÑO</p>
@@ -2739,6 +2718,11 @@
         </div>
       </div>
 
+      {#if envioRemotoMensaje}
+        <p class={envioRemotoError ? 'mensaje-error' : ''} role={envioRemotoError ? 'alert' : 'status'}>
+          {envioRemotoMensaje}
+        </p>
+      {/if}
       {#if sesionCorteIdeal.rol === 'cliente'}
         <h3>Enviar diseño de Supabase a una barbería</h3>
         <div class="campo-formulario">
@@ -2767,11 +2751,6 @@
         >
           {procesandoEnvioRemoto ? 'Enviando...' : 'Enviar a barbería'}
         </button>
-        {#if envioRemotoMensaje}
-          <p class={envioRemotoError ? 'mensaje-error' : ''} role={envioRemotoError ? 'alert' : 'status'}>
-            {envioRemotoMensaje}
-          </p>
-        {/if}
         <h3>Estado de tus envíos remotos</h3>
         {#if cargandoEnviosSupabase}
           <p role="status">Cargando envíos desde Supabase...</p>
@@ -2824,57 +2803,100 @@
             </article>
           {/each}
         {/if}
+      {:else}
+        <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
       {/if}
 
-      <h3>Envío local de demostración</h3>
-      <p>Este flujo heredado conserva los registros solo en este navegador; no se envían a una barbería por Internet.</p>
-      <div class="campo-formulario">
-        <label for="diseno-para-enviar">Diseño finalizado</label>
-        <select id="diseno-para-enviar" bind:value={diseñoParaEnviarId}>
-          <option value="">Selecciona un diseño finalizado</option>
-          {#each diseños.filter((diseño) => diseño.estado === 'Finalizado') as diseño (diseño.id)}
-            <option value={diseño.id}>{diseño.nombreDiseño} — {diseño.cliente}</option>
-          {/each}
-        </select>
-      </div>
-
-      {#if diseñoParaEnviarId}
-        {@const diseñoRevisado = diseños.find((diseño) => diseño.id === diseñoParaEnviarId)}
-        {@const barberiaRevisada = barberiasRegistradas.find(
-          (barberia) => barberia.idBarberia === barberiaSeleccionadaId,
-        )}
-        {#if diseñoRevisado}
-          <article class="tarjeta" aria-labelledby="titulo-resumen-envio">
-            <p class="etiqueta">RESUMEN DEL ENVÍO</p>
-            <h2 id="titulo-resumen-envio">{diseñoRevisado.nombreDiseño}</h2>
-            <p><strong>Cliente:</strong> {diseñoRevisado.cliente}</p>
-            <p><strong>Estilo base:</strong> {diseñoRevisado.estiloBase}</p>
-            <p><strong>Tipo de degradado:</strong> {diseñoRevisado.tipoDegradado}</p>
-            <p><strong>Longitud superior:</strong> {diseñoRevisado.longitudSuperior}</p>
-            <p><strong>Textura:</strong> {diseñoRevisado.textura}</p>
-            <p><strong>Diseño lateral:</strong> {diseñoRevisado.diseñoLateral}</p>
-            <p><strong>Terminación de nuca:</strong> {diseñoRevisado.terminacionNuca}</p>
-            <p><strong>Estilo de barba:</strong> {diseñoRevisado.estiloBarba}</p>
-            <p><strong>Observaciones:</strong> {diseñoRevisado.observaciones || 'Sin observaciones'}</p>
-            <p>
-              <strong>Barbería:</strong>
-              {barberiaRevisada
-                ? `${barberiaRevisada.nombre} — ${barberiaRevisada.ubicacion}`
-                : 'Selecciona una barbería en la lista anterior.'}
-            </p>
-          </article>
-        {/if}
-      {/if}
-
-      <button class="accion-seleccion" type="button" onclick={confirmarEnvio}>Enviar diseño</button>
-      {#if mensajeEnvio}
-        <p class={errorEnvio ? 'mensaje-error' : ''} role={errorEnvio ? 'alert' : 'status'}>
-          {mensajeEnvio}
+      <details class="demostracion-local">
+        <summary>Flujo local de demostración (solo este dispositivo)</summary>
+        <p>
+          Esta demostración conserva sus datos en este navegador. No envía solicitudes a barberías ni modifica datos de Supabase.
         </p>
-      {/if}
+        <h3>Barberías de demostración</h3>
+        <div class="tabla-scroll">
+          <table>
+            <caption>Catálogo local; no son barberías conectadas a Supabase</caption>
+            <thead>
+              <tr>
+                <th scope="col">Barbería</th>
+                <th scope="col">Ubicación</th>
+                <th scope="col">Descripción</th>
+                <th scope="col">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each barberiasRegistradas as barberia (barberia.idBarberia)}
+                <tr>
+                  <td data-label="Barbería">{barberia.nombre}</td>
+                  <td data-label="Ubicación">{barberia.ubicacion}</td>
+                  <td data-label="Descripción">{barberia.descripcion}</td>
+                  <td data-label="Acción">
+                    <button
+                      class="accion-seleccion"
+                      type="button"
+                      aria-pressed={barberiaSeleccionadaId === barberia.idBarberia}
+                      onclick={() => seleccionarBarberia(barberia)}
+                    >
+                      {barberiaSeleccionadaId === barberia.idBarberia ? 'Seleccionada' : 'Seleccionar'}
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        {#if mensajeBarberia}
+          <p role="status">{mensajeBarberia}</p>
+        {/if}
+        <h3>Envío local de demostración</h3>
+        <div class="campo-formulario">
+          <label for="diseno-para-enviar">Diseño finalizado</label>
+          <select id="diseno-para-enviar" bind:value={diseñoParaEnviarId}>
+            <option value="">Selecciona un diseño finalizado</option>
+            {#each diseños.filter((diseño) => diseño.estado === 'Finalizado') as diseño (diseño.id)}
+              <option value={diseño.id}>{diseño.nombreDiseño} — {diseño.cliente}</option>
+            {/each}
+          </select>
+        </div>
+
+        {#if diseñoParaEnviarId}
+          {@const diseñoRevisado = diseños.find((diseño) => diseño.id === diseñoParaEnviarId)}
+          {@const barberiaRevisada = barberiasRegistradas.find(
+            (barberia) => barberia.idBarberia === barberiaSeleccionadaId,
+          )}
+          {#if diseñoRevisado}
+            <article class="tarjeta" aria-labelledby="titulo-resumen-envio">
+              <p class="etiqueta">RESUMEN DEL ENVÍO</p>
+              <h2 id="titulo-resumen-envio">{diseñoRevisado.nombreDiseño}</h2>
+              <p><strong>Cliente:</strong> {diseñoRevisado.cliente}</p>
+              <p><strong>Estilo base:</strong> {diseñoRevisado.estiloBase}</p>
+              <p><strong>Tipo de degradado:</strong> {diseñoRevisado.tipoDegradado}</p>
+              <p><strong>Longitud superior:</strong> {diseñoRevisado.longitudSuperior}</p>
+              <p><strong>Textura:</strong> {diseñoRevisado.textura}</p>
+              <p><strong>Diseño lateral:</strong> {diseñoRevisado.diseñoLateral}</p>
+              <p><strong>Terminación de nuca:</strong> {diseñoRevisado.terminacionNuca}</p>
+              <p><strong>Estilo de barba:</strong> {diseñoRevisado.estiloBarba}</p>
+              <p><strong>Observaciones:</strong> {diseñoRevisado.observaciones || 'Sin observaciones'}</p>
+              <p>
+                <strong>Barbería:</strong>
+                {barberiaRevisada
+                  ? `${barberiaRevisada.nombre} — ${barberiaRevisada.ubicacion}`
+                  : 'Selecciona una barbería en la lista anterior.'}
+              </p>
+            </article>
+          {/if}
+        {/if}
+
+        <button class="accion-seleccion" type="button" onclick={confirmarEnvio}>Enviar diseño</button>
+        {#if mensajeEnvio}
+          <p class={errorEnvio ? 'mensaje-error' : ''} role={errorEnvio ? 'alert' : 'status'}>
+            {mensajeEnvio}
+          </p>
+        {/if}
+      </details>
     </section>
 
-    <section id="panel-barberia" class="tarjeta" aria-labelledby="titulo-panel-barberia">
+    <section id="panel-barberia" class="tarjeta" aria-labelledby="titulo-panel-barberia" hidden={rutaActual !== 'panel-barberia'}>
       <div class="cabecera-seccion">
         <div>
           <p class="etiqueta">DISEÑOS RECIBIDOS</p>
@@ -2938,55 +2960,57 @@
           {/each}
         {/if}
       {/if}
-      <h3>Panel local de demostración heredado</h3>
-      <p>Los siguientes envíos se guardan en este navegador y no son solicitudes reales de barberías.</p>
-      <div class="campo-formulario">
-        <label for="barberia-panel">Barbería destinataria</label>
-        <select id="barberia-panel" bind:value={barberiaPanelId}>
-          {#each barberiasRegistradas as barberia (barberia.idBarberia)}
-            <option value={barberia.idBarberia}>{barberia.nombre}</option>
-          {/each}
-        </select>
-      </div>
+      <details class="demostracion-local">
+        <summary>Panel local de demostración (solo este dispositivo)</summary>
+        <p>Estos envíos se conservan en este navegador y no son solicitudes reales de barberías.</p>
+        <div class="campo-formulario">
+          <label for="barberia-panel">Barbería destinataria</label>
+          <select id="barberia-panel" bind:value={barberiaPanelId}>
+            {#each barberiasRegistradas as barberia (barberia.idBarberia)}
+              <option value={barberia.idBarberia}>{barberia.nombre}</option>
+            {/each}
+          </select>
+        </div>
 
-      {#if enviosRecibidos.length === 0}
-        <p>Esta barbería todavía no tiene diseños recibidos.</p>
-      {:else}
-        {#each enviosRecibidos as envio (envio.idEnvio)}
-          {@const barberiaDestinataria = barberiasRegistradas.find(
-            (barberia) => barberia.idBarberia === envio.idBarberia,
-          )}
-          <article class="tarjeta" aria-labelledby={`envio-${envio.idEnvio}`}>
-            <div class="cabecera-seccion">
-              <div>
-                <p class="etiqueta">DISEÑO RECIBIDO · {barberiaDestinataria?.nombre}</p>
-                <h2 id={`envio-${envio.idEnvio}`}>{envio.copiaDiseño.nombreDiseño}</h2>
+        {#if enviosRecibidos.length === 0}
+          <p>Esta barbería todavía no tiene diseños recibidos.</p>
+        {:else}
+          {#each enviosRecibidos as envio (envio.idEnvio)}
+            {@const barberiaDestinataria = barberiasRegistradas.find(
+              (barberia) => barberia.idBarberia === envio.idBarberia,
+            )}
+            <article class="tarjeta" aria-labelledby={`envio-${envio.idEnvio}`}>
+              <div class="cabecera-seccion">
+                <div>
+                  <p class="etiqueta">DISEÑO RECIBIDO · {barberiaDestinataria?.nombre}</p>
+                  <h2 id={`envio-${envio.idEnvio}`}>{envio.copiaDiseño.nombreDiseño}</h2>
+                </div>
+                <span class="estado estado-personalizado">{envio.estadoEnvio}</span>
               </div>
-              <span class="estado estado-personalizado">{envio.estadoEnvio}</span>
-            </div>
-            <p><strong>Cliente:</strong> {envio.copiaDiseño.cliente}</p>
-            <p><strong>Estilo base:</strong> {envio.copiaDiseño.estiloBase}</p>
-            <p><strong>Tipo de degradado:</strong> {envio.copiaDiseño.tipoDegradado}</p>
-            <p><strong>Longitud superior:</strong> {envio.copiaDiseño.longitudSuperior}</p>
-            <p><strong>Textura:</strong> {envio.copiaDiseño.textura}</p>
-            <p><strong>Diseño lateral:</strong> {envio.copiaDiseño.diseñoLateral}</p>
-            <p><strong>Terminación de nuca:</strong> {envio.copiaDiseño.terminacionNuca}</p>
-            <p><strong>Estilo de barba:</strong> {envio.copiaDiseño.estiloBarba}</p>
-            <p><strong>Observaciones:</strong> {envio.copiaDiseño.observaciones || 'Sin observaciones'}</p>
-            <p>
-              <strong>Fecha de envío:</strong>
-              {new Intl.DateTimeFormat('es-EC', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              }).format(new Date(envio.fechaEnvio))}
-              <span> (registro histórico; no es una cita ni una reserva)</span>
-            </p>
-          </article>
-        {/each}
-      {/if}
+              <p><strong>Cliente:</strong> {envio.copiaDiseño.cliente}</p>
+              <p><strong>Estilo base:</strong> {envio.copiaDiseño.estiloBase}</p>
+              <p><strong>Tipo de degradado:</strong> {envio.copiaDiseño.tipoDegradado}</p>
+              <p><strong>Longitud superior:</strong> {envio.copiaDiseño.longitudSuperior}</p>
+              <p><strong>Textura:</strong> {envio.copiaDiseño.textura}</p>
+              <p><strong>Diseño lateral:</strong> {envio.copiaDiseño.diseñoLateral}</p>
+              <p><strong>Terminación de nuca:</strong> {envio.copiaDiseño.terminacionNuca}</p>
+              <p><strong>Estilo de barba:</strong> {envio.copiaDiseño.estiloBarba}</p>
+              <p><strong>Observaciones:</strong> {envio.copiaDiseño.observaciones || 'Sin observaciones'}</p>
+              <p>
+                <strong>Fecha de envío:</strong>
+                {new Intl.DateTimeFormat('es-EC', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(envio.fechaEnvio))}
+                <span> (registro histórico; no es una cita ni una reserva)</span>
+              </p>
+            </article>
+          {/each}
+        {/if}
+      </details>
     </section>
 
-    <section id="disenos" class="tarjeta" aria-labelledby="titulo-disenos">
+    <section id="disenos" class="tarjeta" aria-labelledby="titulo-disenos" hidden={rutaActual !== 'disenos'}>
       <div class="cabecera-seccion">
         <div>
           <p class="etiqueta">TUS FICHAS DE CORTE</p>
@@ -3044,7 +3068,7 @@
     </section>
   </main>
 
-  <footer class="pie">
+  <footer class="pie" hidden={rutaActual !== 'aviso-privacidad'}>
     <section id="aviso-privacidad" class="aviso-privacidad" aria-labelledby="titulo-aviso-privacidad">
       <h2 id="titulo-aviso-privacidad">Aviso de privacidad</h2>
       <div class="apartados-privacidad">

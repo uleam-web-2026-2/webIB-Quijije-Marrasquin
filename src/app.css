@@ -19,6 +19,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -175,6 +179,23 @@ section.formulario-diseno .etiqueta {
   background: var(--papel);
   border: 1px solid var(--borde);
   border-radius: 7px;
+}
+
+.demostracion-local {
+  padding: 12px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--menta);
+}
+
+.demostracion-local > summary {
+  color: var(--verde-hondo);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.demostracion-local[open] > summary {
+  margin-bottom: 0.75rem;
 }
 
 .tarjeta h2 {

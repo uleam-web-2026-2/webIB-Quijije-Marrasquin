@@ -36,10 +36,16 @@ npm run test:analitica
 npm run test:tracking
 npm run test:offline
 npm run test:auth
+npm run test:navigation
 npm --prefix modulo-pago run check
 npm --prefix modulo-pago run build
 npm --prefix modulo-pago test
 ```
+
+El menú principal usa rutas hash independientes; los controles de navegación del
+navegador permiten volver y avanzar entre secciones. El estado del formulario se
+conserva al cambiar de sección y los flujos locales heredados se identifican
+como demostraciones exclusivas de este dispositivo.
 
 Para desarrollo interactivo, ejecuta `npm run dev`. Para probar los builds
 locales en los puertos de preview, inicia estos comandos en terminales
