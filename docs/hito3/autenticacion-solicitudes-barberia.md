@@ -146,6 +146,15 @@ El 7 de diciembre de 2026 se completo en produccion una segunda prueba con ident
 
 Esta verificacion de la RPC se hizo en SQL Editor con el claim de la identidad sintetica; no sustituye una comprobacion visual de la respuesta en la sesion del navegador. La respuesta de lectura propia/ajena se comprobo bajo el rol `authenticated`.
 
+## Visibilidad local, panel de barberia y claves
+
+- Los flujos locales de demostracion en `Enviar diseño` y `Panel de barberia` se muestran solo cuando Auth termina de cargar y no existe una sesion autenticada. Sus datos y el almacenamiento local/offline no se borran ni se modifican.
+- Con un perfil validado de barberia, el encabezado del panel identifica el nombre de la barberia tomado de su perfil Supabase.
+- La consulta `obtenerEnviosBarberia` se ejecuta con el cliente autenticado y sigue protegida por la politica RLS `Hito3 envios lectura autorizada`; `hito3_barberia_ve_envio` limita filas a `barberias.usuario_id = auth.uid()`. La RPC `hito3_responder_envio` vuelve a comprobar la propiedad antes de aceptar o rechazar, y solo concede ejecucion al rol `authenticated`. La prueba de lectura y respuesta propia/ajena de la seccion anterior es la evidencia manual existente; esta actualizacion no cambio ni volvio a ejecutar SQL o politicas.
+- El responsable del proyecto confirmo manualmente el acceso correcto a Barberia El Patron (Manta), King Barber (Montecristi) y Estilo Urbano (Portoviejo). Las cuentas existentes se mantuvieron intactas y no se guardaron contrasenas. Esta intervencion actualizo la interfaz, pero no repitio inicios de sesion con esas cuentas.
+- Auditoria de dependencias de claves, sin leer ni imprimir valores: el cliente web consume `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; Render declara esas variables, no una clave administrativa. La Edge Function del asistente usa `SUPABASE_URL` y `SUPABASE_ANON_KEY` o `SUPABASE_PUBLISHABLE_KEY`, no `SUPABASE_SERVICE_ROLE_KEY`. Los nombres de variables de `.env.local` tambien se revisaron sin mostrar sus valores y no incluyen una clave `service_role`.
+- No se encontro dependencia del codigo ni de `render.yaml` en una clave Supabase `service_role`/secret. Si esa es la clave expuesta, su revocacion no requiere sustituirla en esta aplicacion; antes de revocarla, el administrador debe revisar cualquier integracion externa no versionada que no forme parte de este repositorio. Los valores secretos no se consultaron ni se incluyeron en Git.
+
 ## Evidencias revisadas
 
 - `./red_social/embudo-conversion-registro-anonimizada.png` y `./red_social/embudo-conversion-cupon-anonimizada.png` son recortes de las capturas reales; excluyen las columnas de identificadores y conservan origen/fechas y fecha/cupon.

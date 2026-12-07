@@ -2807,7 +2807,10 @@
         <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
       {/if}
 
-      <details class="demostracion-local">
+      <details
+        class="demostracion-local"
+        hidden={sesionCorteIdeal.autenticada || sesionCorteIdeal.cargando}
+      >
         <summary>Flujo local de demostración (solo este dispositivo)</summary>
         <p>
           Esta demostración conserva sus datos en este navegador. No envía solicitudes a barberías ni modifica datos de Supabase.
@@ -2900,7 +2903,11 @@
       <div class="cabecera-seccion">
         <div>
           <p class="etiqueta">DISEÑOS RECIBIDOS</p>
-          <h2 id="titulo-panel-barberia">Panel de barbería</h2>
+          <h2 id="titulo-panel-barberia">
+            Panel de barbería{sesionCorteIdeal.rol === 'barberia' && sesionCorteIdeal.nombre
+              ? ` — ${sesionCorteIdeal.nombre}`
+              : ''}
+          </h2>
         </div>
       </div>
       {#if sesionCorteIdeal.rol === 'barberia'}
@@ -2960,7 +2967,10 @@
           {/each}
         {/if}
       {/if}
-      <details class="demostracion-local">
+      <details
+        class="demostracion-local"
+        hidden={sesionCorteIdeal.autenticada || sesionCorteIdeal.cargando}
+      >
         <summary>Panel local de demostración (solo este dispositivo)</summary>
         <p>Estos envíos se conservan en este navegador y no son solicitudes reales de barberías.</p>
         <div class="campo-formulario">
