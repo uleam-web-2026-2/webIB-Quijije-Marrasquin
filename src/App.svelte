@@ -2796,15 +2796,13 @@
             </article>
           {/each}
         {/if}
-      {:else if sesionCorteIdeal.rol === null}
+      {:else}
         <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
         <ol aria-label="Pasos para enviar un diseño">
           <li>Inicia sesión desde Mi cuenta con un perfil de cliente.</li>
           <li>Selecciona un diseño finalizado y la barbería que lo recibirá.</li>
           <li>Envía el diseño y consulta aquí su estado y respuesta.</li>
         </ol>
-      {:else}
-        <p role="status">Inicia sesión con una cuenta de cliente para realizar un envío remoto.</p>
       {/if}
 
       <details
