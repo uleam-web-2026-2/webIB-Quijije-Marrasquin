@@ -64,7 +64,8 @@ El módulo permite CORS para el preview de la aplicación en `127.0.0.1:4173`.
 - Arquitectura, configuración y comprobaciones del asistente: [`docs/hito3/asistente-ia.md`](docs/hito3/asistente-ia.md).
 - Registro, Auth y aprobación administrativa de barberías: [`docs/hito3/autenticacion-solicitudes-barberia.md`](docs/hito3/autenticacion-solicitudes-barberia.md).
 - Privacidad, analítica, Render y verificación de Auth: [`docs/hito3/publicacion-render.md`](docs/hito3/publicacion-render.md).
-- Guion, consentimiento y plantillas vacías de pruebas: [`docs/hito3/pruebas/guion-preliminar.md`](docs/hito3/pruebas/guion-preliminar.md).
+- Protocolo y revisión provisional de resultados SUS: [`docs/hito3/pruebas/guion-preliminar.md`](docs/hito3/pruebas/guion-preliminar.md) y [`docs/hito3/pruebas/resultados-sus-2026-12-06.md`](docs/hito3/pruebas/resultados-sus-2026-12-06.md).
+- Publicación, enlaces y límites de atribución de TikTok: [`docs/hito3/red_social/campana-tiktok.md`](docs/hito3/red_social/campana-tiktok.md).
 
 ## ☁️ Integración con Supabase
 * **Variables locales:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` viven en `.env.local`; nunca publiques sus valores.

@@ -1,11 +1,21 @@
 # Protocolo de pruebas con participantes — Corte Ideal
 
-**Estado:** plantilla de trabajo publicada antes de cualquier prueba con
-participantes; no se ha reclutado ni observado a ninguna persona. La rúbrica
-original y sus anexos A/B no se encuentran en el repositorio; por eso este
-guion no afirma reproducir su formato exacto. Obtener y cotejar esa fuente
-—especialmente el texto validado del SUS— antes de administrar el cuestionario
-o declarar cumplimiento literal.
+**Estado de la plantilla original:** se redactó antes de recibir registros de
+participantes. La rúbrica original y sus anexos A/B no se encuentran en el
+repositorio ni en la carpeta de descargas revisada; por eso este guion no afirma
+reproducir su formato exacto.
+
+**Actualización del 6 de diciembre de 2026:** se recibió el archivo
+`Resultados SUS - Corte Ideal.xlsx`, con cinco formularios identificados como
+P1–P5. El libro registra consentimiento afirmativo y pertenencia al curso
+negativa, pero no contiene consentimientos independientes ni un registro de
+reclutamiento o de observación. Esto contradice el estado descrito al preparar
+la plantilla. La procedencia de las cinco filas queda pendiente de confirmación;
+no se clasifican como auténticas ni como simuladas basándose solo en el libro.
+Hasta resolver la discrepancia, no se cuentan como resultados oficiales y no se
+añaden participantes. El análisis anonimizado, incluidas las respuestas y los
+cálculos, está en
+[`resultados-sus-2026-12-06.md`](./resultados-sus-2026-12-06.md).
 
 ## Alcance y protección de datos
 
@@ -121,8 +131,9 @@ ni registrar datos antes de obtener las respuestas.
 
 ## Tabla de participantes — anexo B pendiente de cotejo
 
-Los códigos son casillas reservadas; no acreditan reclutamiento ni
-consentimiento.
+Esta tabla vacía pertenece a la plantilla original. El libro posterior también
+usa P1–P5, pero esos códigos no acreditan por sí mismos reclutamiento ni
+consentimiento independiente.
 
 | Código | Consentimiento confirmado antes de iniciar | Estado/fecha real |
 |---|---|---|

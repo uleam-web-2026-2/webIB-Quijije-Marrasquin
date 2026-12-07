@@ -446,15 +446,13 @@ La aplicación de producción se abrió con `?ref=tiktok` en una sesión ya aute
 |---|---|
 | Atribución de la visita | La aplicación reconoció `ref=tiktok`, mostró `BIENVENIDA10` disponible y añadió `referral_visit` con `source=tiktok` a `dataLayer`. Esto no modifica retroactivamente la atribución de una cuenta ya registrada. |
 | Eventos del diseño y del envío | `dataLayer` registró `design_saved` (dos veces), `design_finalized` y `submission_created` con estado `Recibido`. La presencia en `dataLayer` no demuestra que Google haya recibido los eventos. |
-| Entrega a Google Analytics | Se habilitó el consentimiento para la prueba y cargó el script configurado. Las solicitudes POST a `google-analytics.com/g/collect` terminaron en `net::ERR_ABORTED` con estado de respuesta 0. No se pudo confirmar recepción en Google Analytics; su panel solicitó iniciar sesión. El consentimiento se retiró al terminar y la aplicación confirmó que no enviaría nuevos eventos. |
-| Nuevo diseño sintético | `QA Funnel TikTok 2026-12-06` quedó finalizado y sincronizado con Supabase; se envió a Barbería El Patrón. En la última lectura de producción su estado era `Recibido`, con respuesta pendiente y pago `Pendiente`. |
-| Decisión de barbería y conversión nueva | No comprobadas: la sesión disponible pertenece al cliente y no se pudo iniciar sesión con una cuenta de barbería. Por ello no se registró una decisión (`submission_decision`) ni un pago confirmado (`simulated_payment_confirmed`) para este envío. No se modificó ni pagó el envío. |
+| Entrega a Google Analytics | La primera inspección del navegador registró POST a `google-analytics.com/g/collect` terminados en `net::ERR_ABORTED`/estado 0. Después, las capturas aportadas del informe de Google Analytics mostraron siete nombres de evento paginados: `user_engagement` (4), `design_saved` (2), `referral_visit` (2), `design_finalized` (1), `simulated_payment...` (1), `submission_created` (1) y `submission_decision` (1). Esto confirma datos agregados visibles en el informe; el nombre del evento de pago aparece truncado y el informe no muestra el parámetro `source=tiktok`. El consentimiento utilizado durante la inspección automatizada se retiró al terminar y quedó desmarcado. |
+| Nuevo diseño sintético | `QA Funnel TikTok 2026-12-06` quedó finalizado y sincronizado con Supabase; se envió a Barbería El Patrón. Las capturas aportadas muestran primero `Recibido`, después `Aceptado` con costo configurado de USD 10.00 y finalmente `Pagado` por USD 9.00 con `BIENVENIDA10`. |
+| Decisión de barbería y pago | La captura del panel de barbería muestra la aceptación y el precio; la captura cliente muestra el estado pagado. La captura de Analytics muestra `submission_decision` (1). No se repitió la operación. No se consultó Supabase nuevamente para verificar la fila de conversión de este envío concreto. |
 | Evento de registro y cupón | No se generó `account_created`, porque la cuenta usada ya existía. No hay un evento separado `coupon_applied`; el dato `coupon_applied` forma parte de `simulated_payment_confirmed`. |
-| Migración 005 | `hito3_eventos_conversion` y una política RLS aparecen en el Table Editor de producción. La tabla mostraba tres registros, todos con origen `no_disponible` y `fecha_llegada` nula. Es coherente con cuentas históricas sin atribución inicial; la visita `?ref=tiktok` no reescribe esos datos. La migración no se volvió a ejecutar. La conversión del pago anterior continúa documentada en la validación previa; este nuevo envío, aún pendiente, no constituye una conversión. |
+| Migración 005 | `hito3_eventos_conversion` y una política RLS aparecen en el Table Editor de producción. En la inspección previa a la aceptación/pago, la tabla mostraba tres registros con origen `no_disponible` y `fecha_llegada` nula. Es coherente con cuentas históricas sin atribución inicial; `?ref=tiktok` no reescribe esos datos. No se volvió a ejecutar la migración. La conversión del pago anterior continúa documentada en la validación previa; no se leyó de nuevo la fila tras el pago de este envío. |
 
-La coherencia entre los eventos en `dataLayer` y la recepción en Google Analytics queda sin verificar mientras las solicitudes de colección se aborten y no se pueda acceder al informe de tiempo real. Tampoco se verificó la aceptación ni la fijación de precio desde una cuenta real de barbería.
-
-No se guardaron capturas válidas de esta validación: la captura de estado pagado disponible en el navegador no pudo persistirse como un archivo legible. No se presenta la imagen en blanco eliminada como evidencia.
+Las capturas de Analytics respaldan que hay eventos en el informe agregado, aunque no permiten verificar el valor `source=tiktok` ni asociar cada conteo a una sola sesión. `user_engagement` es un evento automático de Google Analytics; el nombre completo del evento `simulated_payment...` no es legible en la captura y no se infiere su sufijo.
 
 | Validación automatizada ejecutada el 2026-12-06 | Resultado |
 |---|---|
@@ -463,9 +461,22 @@ No se guardaron capturas válidas de esta validación: la captura de estado paga
 | `npm run check` | Aprobado: cero errores y cero advertencias. |
 | `npm run build` | Aprobado: build de producción generado correctamente. |
 
-Capturas manuales pendientes, evitando correos, identificadores de Auth, referencias sensibles y cualquier dato de tarjeta:
+### Capturas aportadas y guardadas
 
-- `docs/hito3/capturas/embudo-envio-recibido.png` — recorte de la tarjeta del diseño sintético que muestre Barbería El Patrón, `Recibido` y pago `Pendiente`.
-- `docs/hito3/capturas/pago-01-confirmacion-cliente.png` — tarjeta del envío ya pagado, mostrando `Pagado`, USD 9.00 y `BIENVENIDA10`.
-- `docs/hito3/capturas/pago-00-aceptacion-barberia.png` — panel de una cuenta real de barbería mostrando la aceptación del nuevo diseño y el precio establecido, después de que una persona con acceso a esa cuenta complete la operación.
-- `docs/hito3/capturas/analitica-realtime.png` — informe Realtime de Google Analytics mostrando los eventos, solo después de iniciar sesión en la cuenta de Analytics y confirmar su recepción.
+Las evidencias de los flujos recibidos, aceptados y pagados se guardaron como
+copias con el nombre del cliente y la referencia UUID de simulación cubiertos.
+Las capturas de Analytics no muestran identificadores privados y se conservan
+sin recorte. No se incluyen las capturas del Table Editor que exponen UUID de
+cuentas o envíos.
+
+- `docs/hito3/capturas/embudo-envio-recibido-anonimizada.png` — envío sintético recibido por Barbería El Patrón.
+- `docs/hito3/capturas/pago-00-aceptacion-barberia-anonimizada.png` — aceptación y costo de prueba de USD 10.00.
+- `docs/hito3/capturas/pago-01-confirmacion-cliente-anonimizada.png` — estado simulado `Pagado`, monto de USD 9.00 y cupón `BIENVENIDA10`; se ocultó la referencia.
+- `docs/hito3/capturas/analitica-realtime.png` — eventos agregados en Google Analytics.
+- `docs/hito3/capturas/analitica-decision-barberia.png` — evento agregado `submission_decision`.
+
+Estas capturas corresponden a pruebas técnicas. No sustituyen una lectura
+directa de la fila de conversión en Supabase, no acreditan una conversión real
+de TikTok y no muestran `source=tiktok` en Google Analytics. Los enlaces y el
+alcance de la evidencia de campaña están en
+[`red_social/campana-tiktok.md`](./red_social/campana-tiktok.md).

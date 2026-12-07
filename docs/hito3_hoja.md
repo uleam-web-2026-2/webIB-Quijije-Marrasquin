@@ -8,6 +8,8 @@
 |---|---|---|
 | Aplicación local | `npm run dev` para desarrollo; tras `npm run build`, `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort` para preview. | Disponible localmente; no es una dirección pública. |
 | Aplicación publicada | <https://corte-ideal.onrender.com>. | HTTP 200 por HTTPS; Open Graph apunta al dominio público. El navegador cargó los ocho estilos y tres barberías sin el 401 anterior. No había sesión Auth en la prueba actual. Ver [`publicacion-render.md`](./hito3/publicacion-render.md). |
+| Publicación TikTok | <https://vt.tiktok.com/ZSs32jSea/>. | Enlace proporcionado por el responsable. La evidencia de publicación y las métricas limitadas disponibles están en [`red_social/campana-tiktok.md`](./hito3/red_social/campana-tiktok.md); no se inventan visitas ni conversiones. |
+| Enlace de campaña | <https://corte-ideal.onrender.com/?ref=tiktok>. | Conserva la atribución `ref=tiktok` y el cupón BIENVENIDA10. La disponibilidad del cupón no equivale a una conversión atribuida. |
 | Supabase | Variables locales `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; no registrar sus valores en documentación. | El responsable informa que 001–004 están aplicadas y que el SELECT del pago devolvió una fila con `pago_correcto = true`. La migración 005 se aplicó; se comprobaron RLS, permisos, política propia, triggers de registro/pago y filas existentes, sin exponer datos personales. |
 | Cuenta de usuario | Formularios de registro de cliente, inicio de sesión, recuperación y actualización de contraseña. El rol se deriva del perfil devuelto por RPC y no de metadatos de registro. | Se verificó la configuración remota de Auth, los mensajes accesibles y la migración 006. Las pruebas reales con una cuenta nueva requieren credenciales e inbox legítimos. Ver [`hito3/autenticacion-solicitudes-barberia.md`](./hito3/autenticacion-solicitudes-barberia.md). |
 | Migración de roles y envíos | `docs/hito3/migraciones/001_roles_diseno_envios.sql`. | Según confirmación del responsable, se ejecutó manualmente y devolvió `Success. No rows returned`. No se volvió a ejecutar ni se verificó contra el proyecto remoto durante esta implementación. |
@@ -180,22 +182,44 @@ El flujo de producto que se desea medir es:
 
 `BIENVENIDA10` se conserva para `ref=tiktok`; `ref=prueba` ofrece el mismo cupón y muestra `data-cupon="BIENVENIDA10"` en un elemento visible incluso sin sesión, para la comprobación automática. La migración 005 registra una fila por cuenta con origen normalizado, fecha de llegada disponible, fecha real de registro y primera conversión únicamente tras un pago `Pagado` confirmado con cupón. RLS permite consultar solo la fila propia y deniega escrituras directas a los roles cliente/anónimo. GA4 sigue opcional: el script externo no se carga hasta tener un ID válido y consentimiento explícito. No inferir las fechas históricas que no se almacenaron. La fuente original de la rúbrica y sus nombres exactos de eventos/fechas no están en el repositorio: cotejar antes de afirmar cumplimiento literal. No registrar cuentas, identificadores ni resultados de participantes inexistentes.
 
+### Publicación y atribución observables
+
+El video publicado, la aplicación, la campaña y el módulo tienen estos enlaces:
+<https://vt.tiktok.com/ZSs32jSea/>, <https://corte-ideal.onrender.com/>,
+<https://corte-ideal.onrender.com/?ref=tiktok> y
+<https://corte-ideal-pago.onrender.com/>. La captura recortada
+[`red_social/tiktok-publicacion.png`](./hito3/red_social/tiktok-publicacion.png)
+muestra la miniatura del video; la captura original compartida mostraba 0
+reproducciones al momento de captura y 1 “Me gusta” del perfil, no atribuible
+al video. No se recibió un panel de estadísticas de TikTok que confirme visitas,
+clics, registros o conversiones.
+
+Las capturas de Google Analytics muestran dos usuarios activos y eventos
+agregados, incluidos dos `referral_visit`, dos `design_saved`, un
+`design_finalized`, un `submission_created` y un `submission_decision`. El
+nombre del evento de pago aparece truncado. Esos conteos no muestran el origen
+de cada evento y no separan pruebas técnicas del tráfico orgánico; no se
+presentan como métricas reales de la publicación. El flujo `QA Funnel TikTok`
+es una prueba técnica con pago simulado, no una conversión comercial de TikTok.
+El detalle y las capturas permitidas están en
+[`red_social/campana-tiktok.md`](./hito3/red_social/campana-tiktok.md).
+
 ## 8. Recuadro de cumplimiento
 
 | Criterio | Estado a la fecha de esta preparación |
 |---|---|
 | Producto terminado, conservando el trabajo previo | Parcial: Auth, perfiles/roles, diseños y envíos remotos se implementaron; 001/002 se reportaron aplicadas. Faltan pruebas reales de extremo a extremo. Persisten los flujos locales heredados. |
 | Publicación HTTPS, Open Graph, privacidad y confirmación de correo | Parcial: sitios, imagen, Open Graph, CORS y catálogo público verificados por HTTPS. Auth y confirmación obligatoria se verificaron previamente; el flujo de registro y entrega de correo no se ejecutó en esta ronda por falta de sesión autorizada. |
-| Pruebas con cinco usuarios fuera del curso | Pendiente: [`guion-preliminar.md`](./hito3/pruebas/guion-preliminar.md) contiene tres tareas, consentimiento y plantillas vacías; no hay participantes, respuestas ni resultados. Los anexos originales no están disponibles para cotejo. |
-| Cupón, tabla de embudo y analítica externa | Parcial: `ref=tiktok` y `ref=prueba` ofrecen BIENVENIDA10; en producción se comprobó `ref=tiktok` y el elemento público. La migración 005 está aplicada y su RLS/triggers fueron verificados. El ID GA4 está configurado; no se enviaron eventos personalizados porque faltaba consentimiento. Los nombres exactos del anexo requieren la rúbrica fuente. |
+| Pruebas con cinco usuarios fuera del curso | Pendiente de autenticación: el XLSX contiene cinco respuestas P1–P5 y sus cálculos se verificaron. El archivo declara consentimiento y no pertenencia al curso, pero la autenticidad y el consentimiento independiente no se pudieron comprobar; además, contradice el protocolo previo. Los datos se excluyen de la evidencia oficial hasta resolverlo. Ver [`pruebas/resultados-sus-2026-12-06.md`](./hito3/pruebas/resultados-sus-2026-12-06.md). |
+| Cupón, tabla de embudo y analítica externa | Parcial: `ref=tiktok` conserva BIENVENIDA10 y la instrumentación está implementada. Las capturas disponibles son agregadas y no prueban visitas ni conversiones atribuibles a la publicación; el evento del envío `QA Funnel TikTok` pertenece a pruebas técnicas. La rúbrica original no se localizó para cotejar nombres exactos. |
 | Operación offline con IndexedDB, sync y conflictos | Parcial: migración localStorage→IndexedDB, sincronización y resolución de conflicto con diseños sintéticos se documentaron previamente. En producción se comprobó el shell/catálogo offline en contexto aislado; no se probó la cola autenticada durante esta ronda. Ver §4 y `docs/hito3/sincronizacion-offline.md`. |
 | Microfrontend de pago independiente en Lit | Parcial: Lit/TypeScript, build, URL pública, CORS e importación desde la app comprobados. La demo aislada aprobó/rechazó pagos ficticios; no se confirmó un pago integrado en Supabase en esta ronda. Contrato oficial en §5. |
-| Aplicación instalable | Parcial: manifest, HTTPS y Service Worker activo/controlador comprobados; la instalación explícita mediante interfaz del navegador no se ejecutó. |
+| Aplicación instalable | Evidencia visual disponible en computadora y Android. Las capturas de escritorio muestran el diálogo de instalación y la ventana instalada; las de Android muestran la opción de instalar y el icono Corte Ideal en la pantalla de inicio. Ver `capturas/pwa-instalada.png`, `capturas/pwa-instalada-parte-2.png`, `capturas/pwa-android-instalacion.png` y `capturas/pwa-android-icono.png`. |
 | Gemini mediante Edge Function | Verificado: 15/15 respuestas HTTP 200 reales en producción (cinco por modalidad); failover probado automáticamente, pero no activado en vivo. |
 | Decisiones técnicas | Parcial: decisiones de preparación en [`decisiones.md`](./decisiones.md); las que dependen de implementación/usuarios quedan pendientes. |
-| Navegación por teclado y lector de pantalla | Parcial: hay semántica y soporte de foco; falta validación actual manual. |
+| Navegación por teclado y lector de pantalla | Parcial: hay semántica y soporte de foco; se conserva la auditoría previa y las capturas móviles 390 × 844 al 100 % y 390 × 1280 al 200 %. Las imágenes son evidencia visual, no una prueba nueva de lector de pantalla. |
 | Auditoría automatizada inicial de accesibilidad | Realizada antes de las correcciones: cero violaciones, 41 reglas aprobadas y una comprobación de contraste incompleta. Ver [`accesibilidad/INFORME-ANTES.md`](./hito3/accesibilidad/INFORME-ANTES.md). |
-| Adaptación visual y auditorías posteriores | Responsive existente; auditoría posterior y pruebas con usuarios pendientes. |
+| Adaptación visual y mejoras de usabilidad | Se aclararon los campos obligatorios para finalizar, la confirmación de correo en el registro y la secuencia de envío. Se documentan con las frases originales, sus límites y el commit `eceb8b9` en el informe SUS. La autenticidad de las respuestas sigue pendiente. |
 
 ### Referencias heredadas
 

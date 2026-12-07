@@ -5,7 +5,8 @@
 -- docs/hito3/migraciones/001_roles_diseno_envios.sql; la cola idempotente se
 -- agrega incrementalmente en 002_sincronizacion_offline.sql. Según confirmación
 -- del responsable, 001/002/003/004 se ejecutaron manualmente. La migración 005
--- se aplicó manualmente y se verificaron tabla, RLS, privilegios y triggers. La medición
+-- se aplicó manualmente y se verificaron tabla, RLS, privilegios y triggers;
+-- 006 se aplicó mediante CLI autenticado para solicitudes de barbería. La medición
 -- incremental de atribución y conversión está en
 -- docs/hito3/migraciones/005_analitica_conversion_cupon.sql. Este esquema es
 -- documentación, no debe ejecutarse como migración.

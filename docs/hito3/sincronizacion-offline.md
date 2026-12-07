@@ -107,7 +107,14 @@ Antes de ejecutar migraciones, ejecutar desde Supabase SQL Editor:
 | Conflicto simultáneo y resolución | Comprobado con `QA Conflict 2026-12-06`: el cliente reconcilió el 504 con la lectura remota bajo RLS, mostró el conflicto y preservó la copia local. Tras reaplicarla explícitamente, la RPC devolvió 200, Supabase confirmó una operación y la copia anterior quedó en el historial como resuelta. El primer intento de resolución reveló y permitió corregir el `DataCloneError` de Svelte/IndexedDB. |
 | Causa del retraso HTTP 504 | La discrepancia de versión está confirmada por SQLSTATE `40001` en los registros. No fue posible consultar actividad de PostgreSQL para demostrar o descartar un bloqueo como causa de los 125 segundos; el origen exacto del timeout del gateway sigue sin confirmar. |
 
-Las vistas de cola pendiente, confirmación y conflicto resuelto se observaron en el navegador, pero no se pudieron guardar como archivos legibles del repositorio con las herramientas disponibles; no se conservan capturas vacías. Para completar el registro visual faltan `capturas/sincronizacion-offline-pendiente.png`, `capturas/sincronizacion-offline-confirmada.png`, `capturas/sincronizacion-conflicto-detectado.png` y `capturas/sincronizacion-conflicto-resuelto.png`. La captura de la transición visual a `Conflicto` también queda pendiente. No se inventan capturas ni se incorporan datos personales. Aunque 001/002 se reportaron aplicadas, no se volvieron a ejecutar.
+La captura completa [offline-diseno-pendiente.png](./capturas/offline-diseno-pendiente.png),
+aportada el 6 de diciembre de 2026, muestra la aplicación sin conexión y el
+diseño pendiente en IndexedDB; se conserva sin recortar. No muestra que
+Supabase haya confirmado la operación. Las vistas de sincronización confirmada
+y de conflicto/resolución se observaron y documentaron, pero no hay capturas
+legibles incorporadas para ellas. Esas tres evidencias visuales siguen
+pendientes; no se inventan capturas ni se incorporan datos personales. Aunque
+001/002 se reportaron aplicadas, no se volvieron a ejecutar.
 
 ### Verificación de PWA en producción
 

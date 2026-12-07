@@ -87,6 +87,19 @@ de la cuenta:
 - [Zoom 200 %](./produccion-despues-zoom-200.png)
 - [Foco visible mediante teclado](./produccion-despues-foco-teclado.png)
 
+La captura [accesibilidad-vista-390px.png](./accesibilidad-vista-390px.png),
+aportada el 6 de diciembre de 2026, muestra la aplicación publicada en un
+viewport de 390 × 844 y zoom del navegador al 100 %. Se conserva como evidencia
+visual de esa vista; no sustituye una ejecución de axe ni demuestra por sí sola
+la accesibilidad de todos los controles fuera del área visible.
+
+También se recibieron
+[accesibilidad-vista-390px-zoom-200.png](./accesibilidad-vista-390px-zoom-200.png),
+con viewport 390 × 1280 al 200 %, y
+[acceso-datos-moviles.png](./acceso-datos-moviles.png). Son capturas visuales
+proporcionadas por el responsable; no representan una nueva prueba de lector
+de pantalla ni una auditoría automatizada.
+
 Las imágenes `preview-despues-*.png` documentan el preview local y no se
 presentan como evidencia de producción.
 
